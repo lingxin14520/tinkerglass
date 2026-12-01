@@ -7,7 +7,7 @@ import { shq, type Device } from "./device.ts";
 import { getConfig, setConfig } from "./install.ts";
 import { Capability, FILE_CHUNK, settings, type ControlLink } from "./link.ts";
 import { parseSystemInfo, readSystemInfo, type SystemInfo } from "./sysinfo.ts";
-import { log as tgdLog, status as tgdStatus, type TgdStatus } from "./tgd.ts";
+import { fromLink, log as tgdLog, status as tgdStatus, type TgdStatus } from "./tgd.ts";
 
 export interface SetResult {
   /** every setting of the mod, as stored (checked against the schema, defaults filled in) */
@@ -53,8 +53,9 @@ export class LinkGoggles implements Goggles {
 
   async status(): Promise<TgdStatus | null> {
     const s = await this.link.status();
-    if (!s.tgd) throw new Error("the goggles' tinkerglass is too old to report its status here: update it");
-    const j = JSON.parse(s.tgd) as TgdStatus & { ok: boolean; error?: string };
+    // the JSON string: a server before tgdStatus (until 2027-03)
+    const j = s.tgdStatus ? fromLink(s.tgdStatus) : s.tgd ? JSON.parse(s.tgd) as TgdStatus | { ok: false; error?: string } : null;
+    if (!j) throw new Error("the goggles' tinkerglass is too old to report its status here: update it");
     if (!j.ok) throw new Error(j.error ?? "tgd status failed");
     return j.installed ? j : null;
   }

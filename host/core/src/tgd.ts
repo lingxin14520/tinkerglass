@@ -2,6 +2,7 @@
 import { TGD, device, type FirmwareInfo } from "./contract.ts";
 import { shq, type Device } from "./device.ts";
 import { ensureEnforcing, ensurePermissive } from "./selinux.ts";
+import type { TgdStatus as LinkTgdStatus } from "./gen/tinkerglass-control.ts";
 
 export interface TgdStatus {
   ok: true;
@@ -37,6 +38,37 @@ export interface TgdStatus {
   /** the goggles' own battery, from the pack's MCU report (the log line dji_sys keeps);
    * null while no report was read, absent from older tgd versions. `temp_c10`: tenths of °C */
   battery?: { soc: number; charging: boolean; temp_c10: number } | null;
+}
+
+/** The control link's TgdStatus in the shape of tgd's JSON (null where the JSON has null). */
+export function fromLink(s: LinkTgdStatus): TgdStatus | { ok: false; error: string } {
+  if (s.error) return { ok: false, error: s.error };
+  const opt = (v = "") => v || null;
+  return {
+    ok: true,
+    tgd: s.tgd,
+    installed: s.installed,
+    ...(s.installed
+      ? { version: s.version, dir: s.dir, mods: s.mods.map((m) => ({ id: m.id, version: m.version, kind: m.kind as "core" | "mod" })) }
+      : s.indexError ? { index_error: s.indexError } : {}),
+    tree: opt(s.tree),
+    ram: s.ram,
+    other_versions: s.otherVersions,
+    boot_start_installed: s.bootStartInstalled,
+    boot_trigger: s.bootTrigger ?? null,
+    armed: s.armed,
+    disabled: s.disabled,
+    attempts: s.attempts,
+    attempts_max: s.attemptsMax,
+    usb: { enabled: !!s.usb?.enabled, active: !!s.usb?.active },
+    build: { current: s.build?.current ?? "", installed: opt(s.build?.installed) },
+    last_boot: opt(s.lastBoot),
+    last_crash: opt(s.lastCrash),
+    battery: s.battery ? { soc: s.battery.soc, charging: s.battery.charging, temp_c10: s.battery.tempC10 } : null,
+    session: { running: !!s.session?.running, info: opt(s.session?.info), health: opt(s.session?.health) },
+    stock_ui: s.stockUi,
+    vendor_ro: s.vendorRo ?? null,
+  };
 }
 
 export type TgdResult = { ok: true; [k: string]: unknown } | { ok: false; error: string };

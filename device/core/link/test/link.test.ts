@@ -10,15 +10,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { linuxC } from "../../../../host/testing.ts";
 import { fileURLToPath } from "node:url";
-import { buildHostLink } from "../../../runtime/tgd/test/hostbuild.ts";
+import { buildHostLink, buildHostTgd } from "../../../runtime/tgd/test/hostbuild.ts";
 import { ClientMessage, Code, ControlLink, FILE_CHUNK, FRAME_HEADER, LinkError, PowerAction, Role, ServerMessage, Topic, frame, settings, type LinkEvent, type Pipe } from "../../../../host/core/src/link.ts";
 import { LinkGoggles } from "../../../../host/core/src/goggles.ts";
+import { fromLink } from "../../../../host/core/src/tgd.ts";
 
 const { after, before, describe, test } = linuxC;
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const BIN = mkdtempSync(join(tmpdir(), "link-bin-"));
 const LINK = join(BIN, "tinkerglass_link");
+const TGD = join(BIN, "tgd");
 // the apps: our own programs, compiled here. Not copies of sleep/true: where coreutils is one
 // multi-call binary (uutils, Ubuntu 26.04) a copy named "app" is neither.
 const APPS = { demo: join(BIN, "sleeper"), quick: join(BIN, "exiter") };
@@ -36,6 +38,7 @@ async function until(f: () => boolean, ms = 5000, what = "condition") {
 
 before(() => {
   buildHostLink(REPO, LINK);
+  buildHostTgd(REPO, TGD);
   for (const [m, out] of Object.entries(APPS)) {
     writeFileSync(`${out}.c`, APP_SRC[m as keyof typeof APPS]);
     execFileSync("cc", ["-O1", "-o", out, `${out}.c`], { stdio: "inherit" });
@@ -347,7 +350,8 @@ describe("core.link", { timeout: 60_000 }, () => {
   test("the web app's view: tgd's status, the log's last lines across its rotation, memory", async () => {
     const r = makeRoot();
     const tgd = join(r.dir, "fake-tgd");
-    writeFileSync(tgd, "#!/bin/sh\necho 'tgd: noise'\necho '{\"ok\":true,\"installed\":true,\"version\":\"9.9\"}'\n");
+    // a tgd before `status --pb`: only its JSON line reaches the client
+    writeFileSync(tgd, "#!/bin/sh\n[ \"$2\" = --pb ] && exit 2\necho 'tgd: noise'\necho '{\"ok\":true,\"installed\":true,\"version\":\"9.9\"}'\n");
     execFileSync("chmod", ["755", tgd]);
     const p = spawn(LINK, [r.version], { env: { ...r.env, TG_LINK_TGD: tgd }, stdio: "ignore" });
     procs.push(p);
@@ -356,6 +360,7 @@ describe("core.link", { timeout: 60_000 }, () => {
     const l = await connect(r);
     await l.hello(Role.WEB_APP, "test", 4000);
     const g = new LinkGoggles(l);
+    assert.equal((await l.status()).tgdStatus, undefined);
     assert.equal((await g.status())?.version, "9.9", "tgd's JSON line, the noise before it skipped");
     const lines = (n: number, from: number) => Array.from({ length: n }, (_, i) => `line ${from + i} ${"x".repeat(80)}`).join("\n") + "\n";
     writeFileSync(`${log}.1`, lines(300, 0));
@@ -366,6 +371,19 @@ describe("core.link", { timeout: 60_000 }, () => {
     assert.match(tail.at(-1)!, /^line 499 /);
     assert.equal(await g.tail("/data/none.log", 5), "");
     assert.ok((await g.systemInfo()).memory, "/proc/meminfo over the link");
+    await l.close();
+  });
+
+  test("tgd's status arrives typed, and as the JSON line for older clients", async () => {
+    const r = makeRoot();
+    writeFileSync(join(r.dir, "data/vendor/tinkerglass/state/last_crash"), "then; suspect=demo\n");
+    const p = spawn(LINK, [r.version], { env: { ...r.env, TG_LINK_TGD: TGD }, stdio: "ignore" });
+    procs.push(p);
+    const l = await connect(r);
+    await l.hello(Role.WEB_APP, "test", 4000);
+    const s = await l.status();
+    assert.equal(s.tgdStatus?.lastCrash, "then; suspect=demo", JSON.stringify(s.tgdStatus));
+    assert.deepEqual(fromLink(s.tgdStatus!), JSON.parse(s.tgd));
     await l.close();
   });
 
