@@ -6,7 +6,7 @@ import { device as contract, devPath } from "./contract.ts";
 import { shq, type Device } from "./device.ts";
 import { getConfig, setConfig } from "./install.ts";
 import { Capability, FILE_CHUNK, settings, type ControlLink } from "./link.ts";
-import { parseDf, parseMeminfo, readSystemInfo, storageDisks, type SystemInfo } from "./sysinfo.ts";
+import { parseMeminfo, readSystemInfo, storageDisks, type SystemInfo } from "./sysinfo.ts";
 import { fromLink, log as tgdLog, status as tgdStatus, type TgdStatus } from "./tgd.ts";
 
 export interface SetResult {
@@ -53,10 +53,9 @@ export class LinkGoggles implements Goggles {
 
   async status(): Promise<TgdStatus | null> {
     const s = await this.link.status();
-    // the JSON string: a server before tgdStatus (until 2027-03)
-    const j = s.tgdStatus ? fromLink(s.tgdStatus) : s.tgd ? JSON.parse(s.tgd) as TgdStatus | { ok: false; error?: string } : null;
-    if (!j) throw new Error("the goggles' tinkerglass is too old to report its status here: update it");
-    if (!j.ok) throw new Error(j.error ?? "tgd status failed");
+    if (!s.tgdStatus) throw new Error("tgd did not report its status");
+    const j = fromLink(s.tgdStatus);
+    if (!j.ok) throw new Error(j.error);
     return j.installed ? j : null;
   }
 
@@ -102,10 +101,8 @@ export class LinkGoggles implements Goggles {
 
   async systemInfo(): Promise<SystemInfo> {
     const mem = await this.link.readWhole("/proc/meminfo", 64 * 1024);
-    const du = this.link.can(Capability.FILES) ? await this.link.diskUsage() : null;
-    // df: a server before `mounts` (until 2027-03)
-    const disks = du?.mounts.length ? du.mounts.map((m) => ({ device: m.device, mount: m.path, totalKb: m.totalKb, usedKb: m.usedKb, freeKb: m.availKb }))
-      : parseDf(du?.df ?? "");
+    const mounts = this.link.can(Capability.FILES) ? await this.link.diskUsage() : [];
+    const disks = mounts.map((m) => ({ device: m.device, mount: m.path, totalKb: m.totalKb, usedKb: m.usedKb, freeKb: m.availKb }));
     return { memory: parseMeminfo(mem ? new TextDecoder().decode(mem) : ""), disks: storageDisks(disks) };
   }
 }

@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { linuxC } from "../../../../host/testing.ts";
 import { fileURLToPath } from "node:url";
 import { buildHostLink, buildHostTgd } from "../../../runtime/tgd/test/hostbuild.ts";
-import { ClientMessage, Code, ControlLink, FILE_CHUNK, FRAME_HEADER, LinkError, PowerAction, Role, ServerMessage, Topic, frame, settings, type LinkEvent, type Pipe } from "../../../../host/core/src/link.ts";
+import { ClientMessage, Code, ControlLink, FILE_CHUNK, FRAME_HEADER, LinkError, PROTOCOL, PowerAction, Role, ServerMessage, Topic, frame, settings, type LinkEvent, type Pipe } from "../../../../host/core/src/link.ts";
 import { LinkGoggles } from "../../../../host/core/src/goggles.ts";
 import { fromLink } from "../../../../host/core/src/tgd.ts";
 
@@ -159,10 +159,10 @@ describe("core.link", { timeout: 60_000 }, () => {
     for (const n of [0, 1] as const) {
       const l = await connect(r, n);
       const w = await l.hello(Role.PC_APP, "test 1.0", 4000);
-      assert.deepEqual(w, { protocol: 1, version: "test", interface: n, capabilities: [1, 2, 3, 4, 5, 6, 7] });
+      assert.deepEqual(w, { protocol: PROTOCOL, version: "test", interface: n, capabilities: [1, 2, 3, 4, 5, 6, 7] });
       await l.close();
     }
-    assert.match(readFileSync(join(r.dir, "data/vendor/tinkerglass/log/tinkerglass.log"), "utf8"), /control 1: hello from "test 1.0" \(role 2, protocol 1\)/);
+    assert.match(readFileSync(join(r.dir, "data/vendor/tinkerglass/log/tinkerglass.log"), "utf8"), /control 1: hello from "test 1.0" \(role 2, protocol 2\)/);
   });
 
   test("status: version, session, the installed apps and which of them run", async () => {
@@ -343,27 +343,21 @@ describe("core.link", { timeout: 60_000 }, () => {
     for (const sneaky of ["//system/etc/x", "/data//x", "//vendor/tinkerglass/x", "/data/x/"])
       await assert.rejects(l.writeFile(sneaky, new Uint8Array([1])), (e: LinkError) => e.code === Code.INVALID, sneaky);
     assert.ok(!existsSync(join(r.dir, "system/etc/x")) && !existsSync(join(r.dir, "vendor/tinkerglass/x")));
-    const { df, mounts } = await l.diskUsage();
-    assert.match(df, /^Filesystem 1K-blocks Used Available Use% Mounted on\n/);
+    const mounts = await l.diskUsage();
     assert.ok(mounts.every((m) => m.device.startsWith("/dev/") && m.path.startsWith("/") && m.usedKb <= m.totalKb), JSON.stringify(mounts));
     await l.close();
   });
 
   test("the web app's view: tgd's status, the log's last lines across its rotation, memory", async () => {
     const r = makeRoot();
-    const tgd = join(r.dir, "fake-tgd");
-    // a tgd before `status --pb`: only its JSON line reaches the client
-    writeFileSync(tgd, "#!/bin/sh\n[ \"$2\" = --pb ] && exit 2\necho 'tgd: noise'\necho '{\"ok\":true,\"installed\":true,\"version\":\"9.9\"}'\n");
-    execFileSync("chmod", ["755", tgd]);
-    const p = spawn(LINK, [r.version], { env: { ...r.env, TG_LINK_TGD: tgd }, stdio: "ignore" });
+    const p = spawn(LINK, [r.version], { env: { ...r.env, TG_LINK_TGD: TGD }, stdio: "ignore" });
     procs.push(p);
     const log = join(r.dir, "data/vendor/tinkerglass/log/tinkerglass.log");
     await until(() => existsSync(log), 3000, "the link's first log line");
     const l = await connect(r);
     await l.hello(Role.WEB_APP, "test", 4000);
     const g = new LinkGoggles(l);
-    assert.equal((await l.status()).tgdStatus, undefined);
-    assert.equal((await g.status())?.version, "9.9", "tgd's JSON line, the noise before it skipped");
+    assert.equal(await g.status(), null, "nothing installed (no index): tgd's status says so");
     const lines = (n: number, from: number) => Array.from({ length: n }, (_, i) => `line ${from + i} ${"x".repeat(80)}`).join("\n") + "\n";
     writeFileSync(`${log}.1`, lines(300, 0));
     writeFileSync(log, lines(200, 300));
@@ -376,7 +370,7 @@ describe("core.link", { timeout: 60_000 }, () => {
     await l.close();
   });
 
-  test("tgd's status arrives typed, and as the JSON line for older clients", async () => {
+  test("tgd's status arrives typed, with what tgd's JSON says", async () => {
     const r = makeRoot();
     writeFileSync(join(r.dir, "data/vendor/tinkerglass/state/last_crash"), "then; suspect=demo\n");
     const p = spawn(LINK, [r.version], { env: { ...r.env, TG_LINK_TGD: TGD }, stdio: "ignore" });
@@ -385,7 +379,8 @@ describe("core.link", { timeout: 60_000 }, () => {
     await l.hello(Role.WEB_APP, "test", 4000);
     const s = await l.status();
     assert.equal(s.tgdStatus?.lastCrash, "then; suspect=demo", JSON.stringify(s.tgdStatus));
-    assert.deepEqual(fromLink(s.tgdStatus!), JSON.parse(s.tgd));
+    const json = execFileSync(TGD, ["status"], { env: r.env, encoding: "utf8" }).trim().split("\n").pop()!;
+    assert.deepEqual(fromLink(s.tgdStatus!), JSON.parse(json));
     await l.close();
   });
 
