@@ -343,7 +343,9 @@ describe("core.link", { timeout: 60_000 }, () => {
     for (const sneaky of ["//system/etc/x", "/data//x", "//vendor/tinkerglass/x", "/data/x/"])
       await assert.rejects(l.writeFile(sneaky, new Uint8Array([1])), (e: LinkError) => e.code === Code.INVALID, sneaky);
     assert.ok(!existsSync(join(r.dir, "system/etc/x")) && !existsSync(join(r.dir, "vendor/tinkerglass/x")));
-    assert.match(await l.diskUsage(), /^Filesystem 1K-blocks Used Available Use% Mounted on\n/);
+    const { df, mounts } = await l.diskUsage();
+    assert.match(df, /^Filesystem 1K-blocks Used Available Use% Mounted on\n/);
+    assert.ok(mounts.every((m) => m.device.startsWith("/dev/") && m.path.startsWith("/") && m.usedKb <= m.totalKb), JSON.stringify(mounts));
     await l.close();
   });
 

@@ -6,7 +6,7 @@ import { device as contract, devPath } from "./contract.ts";
 import { shq, type Device } from "./device.ts";
 import { getConfig, setConfig } from "./install.ts";
 import { Capability, FILE_CHUNK, settings, type ControlLink } from "./link.ts";
-import { parseSystemInfo, readSystemInfo, type SystemInfo } from "./sysinfo.ts";
+import { parseDf, parseMeminfo, readSystemInfo, storageDisks, type SystemInfo } from "./sysinfo.ts";
 import { fromLink, log as tgdLog, status as tgdStatus, type TgdStatus } from "./tgd.ts";
 
 export interface SetResult {
@@ -102,8 +102,11 @@ export class LinkGoggles implements Goggles {
 
   async systemInfo(): Promise<SystemInfo> {
     const mem = await this.link.readWhole("/proc/meminfo", 64 * 1024);
-    const df = this.link.can(Capability.FILES) ? await this.link.diskUsage() : "";
-    return parseSystemInfo(`${mem ? new TextDecoder().decode(mem) : ""}@@df\n${df}`);
+    const du = this.link.can(Capability.FILES) ? await this.link.diskUsage() : null;
+    // df: a server before `mounts` (until 2027-03)
+    const disks = du?.mounts.length ? du.mounts.map((m) => ({ device: m.device, mount: m.path, totalKb: m.totalKb, usedKb: m.usedKb, freeKb: m.availKb }))
+      : parseDf(du?.df ?? "");
+    return { memory: parseMeminfo(mem ? new TextDecoder().decode(mem) : ""), disks: storageDisks(disks) };
   }
 }
 

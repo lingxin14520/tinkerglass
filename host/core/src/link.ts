@@ -9,7 +9,7 @@
 import { device as contract } from "./contract.ts";
 import {
   ClientMessage, Code, PowerAction, Protocol, ServerMessage,
-  type Capability, type Config, type ConfigSet, type Event, type FileData, type Launch, type Launched,
+  type Capability, type Config, type ConfigSet, type DiskUsage, type Event, type FileData, type Launch, type Launched,
   type ModSchema, type Request, type Response, type Role, type Setting, type Status, type Topic, type Welcome,
 } from "./gen/tinkerglass-control.ts";
 
@@ -265,9 +265,9 @@ export class ControlLink {
     await this.ok({ $case: "writeFile", value: { path, offset: 0, data: new Uint8Array(), last: false, remove: true } }, `deleting ${path}`);
   }
 
-  /** `df -k` of the goggles */
-  async diskUsage(): Promise<string> {
-    return reply(await this.ok({ $case: "diskUsage", value: {} }, "reading the disk usage"), "diskUsage")?.df ?? "";
+  /** The goggles' mounted block devices and their space */
+  async diskUsage(): Promise<DiskUsage> {
+    return reply(await this.ok({ $case: "diskUsage", value: {} }, "reading the disk usage"), "diskUsage") ?? { df: "", mounts: [] };
   }
 
   /** What a mod's settings are (types, labels, choices, ranges, defaults), from the installed schema. */
