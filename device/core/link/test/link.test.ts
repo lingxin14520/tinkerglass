@@ -185,7 +185,7 @@ describe("core.link", { timeout: 60_000 }, () => {
     await sleep(100);
     const s = await l.status();
     assert.equal(s.version, "test");
-    assert.equal(s.session, "boot");
+    assert.equal(s.session, SessionMode.BOOT);
     assert.equal(s.healthy, true);
     assert.deepEqual(s.apps.map((a) => a.entry), ["demo.app", "quick.app", "core.settings.app"]);
     assert.deepEqual(s.apps[0], { entry: "demo.app", label: "Demo", pid: app.pid, ready: true });

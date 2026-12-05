@@ -304,7 +304,7 @@ static void do_status(response *r) {
     s->has_tgd_status = true;
     const tinkerglass_control_v1_TgdSession *ss = &s->tgd_status.session;
     if (ss->has_info) {
-        snprintf(s->session, sizeof s->session, "%s", tgd_session_mode(ss->info.mode));
+        s->session = ss->info.mode;
         s->healthy = ss->info.healthy;
     }
     pthread_mutex_lock(&g_launch_mu);
