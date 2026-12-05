@@ -592,10 +592,10 @@ class App {
           permissive: s.permissive,
           session: s.session,
           // the mods run: show the overview while tgd's check finishes in the background
-          running: (st) => { this.status = this.bootOffRequested ? { ...st, armed: false } : st; this.finalCheck = true; this.screen = "overview"; },
+          // (no longer outdated: a rollback is noticed again when the link is opened after it)
+          running: (st) => { this.status = this.bootOffRequested ? { ...st, armed: false } : st; this.outdated = null; this.finalCheck = true; this.screen = "overview"; },
         });
         this.status = res.status;
-        if (res.ok) this.outdated = null;   // the new version's link is used again
         const u = this.progress!.upload;
         if (u.firstAt !== null && u.done > u.firstDone) {
           const rate = (u.done - u.firstDone) / Math.max(0.001, (Date.now() - u.firstAt) / 1000);
