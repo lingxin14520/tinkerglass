@@ -273,7 +273,7 @@ old clients served.
 
 | Request | What it does |
 |---|---|
-| `status` | the session, the apps, and tgd's own status (`TgdStatus`): core.link links tgd's `state.c` and fills it with the same function `tgd status` prints as JSON for ADB |
+| `status` | the session (its mode, healthy), the apps, and tgd's own status (`TgdStatus`): core.link links tgd's `state.c` and fills it with the same function `tgd status` prints as JSON for ADB. Typed throughout: `run/session` and the loader's `run/health` as `SessionInfo` and `LoaderHealth` (the JSON keeps their lines, printed from the same struct), a mod's kind and the session's mode as enums; text where it is meant for people (the last boot and crash) or is another program's word (init's state of the stock UI) |
 | `get_config` / `set_config` | a mod's settings, through the one writer (below); with `apply`, a change that is not live reloads the UI |
 | `read_file` / `write_file` | any file the session may read; writes anywhere but `/system` and `/vendor`, whole files only (next to it, renamed at the end) — nothing is restricted beyond what prevents an accident: ADB is root anyway |
 | `get_schema` | one mod's settings as the schema has them (type, label, choices, range, default, live): enough to show them without its `mod.json` (eyepiece-pc does) |
