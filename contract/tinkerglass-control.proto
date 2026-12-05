@@ -185,7 +185,13 @@ message TgdStatus {
 message InstalledMod {
   string id = 1;
   string version = 2;
-  string kind = 3;                  // "core" or "mod"
+  ModKind kind = 3;
+}
+
+enum ModKind {
+  MOD_KIND_UNSPECIFIED = 0;
+  MOD_KIND_CORE = 1;                // part of tinkerglass (core.*), installed with every version
+  MOD_KIND_MOD = 2;
 }
 
 message UsbMode {

@@ -56,7 +56,7 @@ static void status_json(const tinkerglass_control_v1_TgdStatus *st) {
             printf("%s{\"id\":", i ? "," : "");
             tgc_json_str(stdout, st->mods[i].id);
             j_str("version", st->mods[i].version);
-            j_str("kind", st->mods[i].kind);
+            j_str("kind", st->mods[i].kind == tinkerglass_control_v1_ModKind_MOD_KIND_CORE ? "core" : "mod");
             printf("}");
         }
         printf("]");

@@ -2,7 +2,7 @@
 import { TGD, device, type FirmwareInfo } from "./contract.ts";
 import { shq, type Device } from "./device.ts";
 import { ensureEnforcing, ensurePermissive } from "./selinux.ts";
-import type { TgdStatus as LinkTgdStatus } from "./gen/tinkerglass-control.ts";
+import { ModKind, type TgdStatus as LinkTgdStatus } from "./gen/tinkerglass-control.ts";
 
 export interface TgdStatus {
   ok: true;
@@ -49,7 +49,7 @@ export function fromLink(s: LinkTgdStatus): TgdStatus | { ok: false; error: stri
     tgd: s.tgd,
     installed: s.installed,
     ...(s.installed
-      ? { version: s.version, dir: s.dir, mods: s.mods.map((m) => ({ id: m.id, version: m.version, kind: m.kind as "core" | "mod" })) }
+      ? { version: s.version, dir: s.dir, mods: s.mods.map((m) => ({ id: m.id, version: m.version, kind: m.kind === ModKind.CORE ? "core" : "mod" })) }
       : s.indexError ? { index_error: s.indexError } : {}),
     tree: opt(s.tree),
     ram: s.ram,

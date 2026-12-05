@@ -49,7 +49,6 @@ tinkerglass.control.v1.TgdStatus.last_crash max_size:512
 tinkerglass.control.v1.TgdStatus.stock_ui max_size:32
 tinkerglass.control.v1.InstalledMod.id max_size:64
 tinkerglass.control.v1.InstalledMod.version max_size:64
-tinkerglass.control.v1.InstalledMod.kind max_size:16
 tinkerglass.control.v1.BuildId.current max_size:300
 tinkerglass.control.v1.BuildId.installed max_size:300
 tinkerglass.control.v1.TgdSession.info max_size:256

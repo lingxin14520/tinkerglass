@@ -150,7 +150,8 @@ void tgd_status_fill(tgd_status *st) {
             tinkerglass_control_v1_InstalledMod *m = &st->mods[st->mods_count++];
             SET(m->id, x.mods[i].id);
             SET(m->version, x.mods[i].version);
-            SET(m->kind, x.mods[i].kind);
+            m->kind = strcmp(x.mods[i].kind, "core") ? tinkerglass_control_v1_ModKind_MOD_KIND_MOD
+                                                     : tinkerglass_control_v1_ModKind_MOD_KIND_CORE;
         }
         idx_free(&x);
     } else if (cur[0]) {
