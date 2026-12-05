@@ -24,6 +24,8 @@ int tgd_fail(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
  * readable from this domain (state.c). */
 struct _tinkerglass_control_v1_TgdStatus;
 void tgd_status_fill(struct _tinkerglass_control_v1_TgdStatus *st);
+/* "boot" or "start" for a SessionMode, as run/session has it; "" for none. */
+const char *tgd_session_mode(int mode);
 /* Load the index of the current version. 0 ok. */
 int tgd_load_current(idx_t *x, char *err, int errlen);
 /* Name of the directory `current` points to (no path), or "" */

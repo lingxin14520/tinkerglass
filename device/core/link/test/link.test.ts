@@ -11,9 +11,9 @@ import { dirname, join, resolve } from "node:path";
 import { linuxC } from "../../../../host/testing.ts";
 import { fileURLToPath } from "node:url";
 import { buildHostLink, buildHostTgd } from "../../../runtime/tgd/test/hostbuild.ts";
-import { ClientMessage, Code, ControlLink, FILE_CHUNK, FRAME_HEADER, LinkError, PROTOCOL, PowerAction, Role, ServerMessage, Topic, frame, settings, type LinkEvent, type Pipe } from "../../../../host/core/src/link.ts";
+import { ClientMessage, Code, ControlLink, FILE_CHUNK, FRAME_HEADER, LinkError, PROTOCOL, PowerAction, SessionMode, Role, ServerMessage, Topic, frame, settings, type LinkEvent, type Pipe } from "../../../../host/core/src/link.ts";
 import { LinkGoggles } from "../../../../host/core/src/goggles.ts";
-import { fromLink } from "../../../../host/core/src/tgd.ts";
+import { fromJson, fromLink } from "../../../../host/core/src/tgd.ts";
 
 const { after, before, describe, test } = linuxC;
 
@@ -96,6 +96,14 @@ function makeRoot(): Root {
   return { dir, version, run, env: { ...process.env, TG_ROOT: dir } };
 }
 
+/** The session's lock, held as tgd start holds it. */
+async function holdSession(r: Root) {
+  const lock = join(r.run, "session.lock");
+  procs.push(spawn("flock", ["-x", lock, "sleep", "30"], { stdio: "ignore" }));
+  const held = () => { try { execFileSync("flock", ["-xn", lock, "true"]); return false; } catch { return true; } };
+  await until(held, 2000, "the session lock");
+}
+
 function startLink(r: Root): ChildProcess {
   const p = spawn(LINK, [r.version], { env: r.env, stdio: "ignore" });
   procs.push(p);
@@ -173,6 +181,7 @@ describe("core.link", { timeout: 60_000 }, () => {
     const app = spawn(join(r.version, "mods/demo/bin/app"), ["30"], { stdio: "ignore" });
     procs.push(app);
     writeFileSync(join(r.run, "demo/ready"), `${app.pid}\n`);
+    await holdSession(r);
     await sleep(100);
     const s = await l.status();
     assert.equal(s.version, "test");
@@ -304,12 +313,7 @@ describe("core.link", { timeout: 60_000 }, () => {
     await l.hello(Role.WEB_APP, "test", 4000);
     await assert.rejects(l.power(false), (e: LinkError) => e.code === Code.NO_UI && /no session runs/.test(e.message));
     assert.ok(!existsSync(req), "nobody would take it");
-    // the session's lock, held as tgd start holds it
-    const lock = join(r.run, "session.lock");
-    const holder = spawn("flock", ["-x", lock, "sleep", "30"], { stdio: "ignore" });
-    procs.push(holder);
-    const held = () => { try { execFileSync("flock", ["-xn", lock, "true"]); return false; } catch { return true; } };
-    await until(held, 2000, "the session lock");
+    await holdSession(r);
     await l.power(false);
     assert.equal(readFileSync(req, "utf8"), "reboot\n");
     await l.power(true);
@@ -372,7 +376,8 @@ describe("core.link", { timeout: 60_000 }, () => {
   test("tgd's status arrives typed, the same as `tgd status` says", async () => {
     const EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     const r = makeRoot();
-    const tgdJson = () => JSON.parse(execFileSync(TGD, ["status"], { env: r.env, encoding: "utf8" }).trim().split("\n").pop()!);
+    const raw = () => JSON.parse(execFileSync(TGD, ["status"], { env: r.env, encoding: "utf8" }).trim().split("\n").pop()!);
+    const tgdJson = () => fromJson(raw());
     startLink(r);
     const l = await connect(r);
     await l.hello(Role.WEB_APP, "test", 4000);
@@ -385,8 +390,14 @@ describe("core.link", { timeout: 60_000 }, () => {
     writeFileSync(join(r.dir, "data/vendor/tinkerglass/state/last_crash"), "then; suspect=demo\n");
     mkdirSync(join(r.dir, "blackbox/system"), { recursive: true });
     writeFileSync(join(r.dir, "blackbox/system/system.log"), "I DUSS7F  : 1,10,real_soc:42,bat_on_charge:0,temperature:-15,len:43\n");
+    // a running session: run/session (makeRoot's) and the loader's report
+    writeFileSync(join(r.run, "health"), "pid=2 loaded=2 expected=2 frames=-1 t=10\n");
+    await holdSession(r);
+    assert.deepEqual(raw().session, { running: true, info: "mode=boot tgd=1 ui=2 started=3 healthy=1",
+      health: "pid=2 loaded=2 expected=2 frames=-1 t=10" }, "the JSON has the lines as they are");
     const json = tgdJson();
-    assert.ok(json.installed && json.other_versions.length === 1 && json.battery?.temp_c10 === -15, JSON.stringify(json));
+    assert.ok(json.installed && json.other_versions.length === 1 && json.battery?.temp_c10 === -15 &&
+      json.session.info?.mode === SessionMode.BOOT && json.session.health?.frames === -1, JSON.stringify(json));
     assert.deepEqual(fromLink((await l.status()).tgdStatus!), json);
     await l.close();
   });

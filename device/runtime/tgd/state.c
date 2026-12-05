@@ -125,6 +125,44 @@ static void read_trim(const char *dir, const char *name, char *out, size_t n) {
     while (l && (out[l - 1] == '\n' || out[l - 1] == ' ')) out[--l] = 0;
 }
 
+const char *tgd_session_mode(int mode) {
+    return mode == tinkerglass_control_v1_SessionMode_SESSION_MODE_BOOT    ? "boot"
+         : mode == tinkerglass_control_v1_SessionMode_SESSION_MODE_START ? "start" : "";
+}
+
+/* run/session (TGC_SESSION_FMT); 0 when there is none or it does not parse */
+static int read_session(tinkerglass_control_v1_SessionInfo *si) {
+    char line[256], mode[16];
+    int tgd, ui, healthy;
+    long long started;
+    read_trim(TG_PATH_RUN, TG_FILE_SESSION, line, sizeof line);
+    if (sscanf(line, "mode=%15s tgd=%d ui=%d started=%lld healthy=%d", mode, &tgd, &ui, &started, &healthy) != 5)
+        return 0;
+    si->mode = !strcmp(mode, "boot")    ? tinkerglass_control_v1_SessionMode_SESSION_MODE_BOOT
+             : !strcmp(mode, "start") ? tinkerglass_control_v1_SessionMode_SESSION_MODE_START
+                                      : tinkerglass_control_v1_SessionMode_SESSION_MODE_UNSPECIFIED;
+    si->tgd_pid = tgd;
+    si->ui_pid = ui;
+    si->started_ms = started;
+    si->healthy = healthy == 1;
+    return si->mode != tinkerglass_control_v1_SessionMode_SESSION_MODE_UNSPECIFIED;
+}
+
+/* run/health (TGC_HEALTH_FMT); 0 when there is none or it does not parse */
+static int read_health(tinkerglass_control_v1_LoaderHealth *h) {
+    char line[256];
+    int pid, loaded, expected, t;
+    long frames;
+    read_trim(TG_PATH_RUN, TG_FILE_HEALTH, line, sizeof line);
+    if (sscanf(line, TGC_HEALTH_FMT, &pid, &loaded, &expected, &frames, &t) != 5) return 0;
+    h->pid = pid;
+    h->loaded = loaded;
+    h->expected = expected;
+    h->frames = frames;
+    h->seconds = t;
+    return 1;
+}
+
 void tgd_status_fill(tgd_status *st) {
     char p[TGC_PATH_MAX], cur[128];
     memset(st, 0, sizeof *st);
@@ -197,8 +235,8 @@ void tgd_status_fill(tgd_status *st) {
     st->has_session = true;
     st->session.running = tgc_session_running();
     if (st->session.running) {
-        read_trim(TG_PATH_RUN, TG_FILE_SESSION, st->session.info, sizeof st->session.info);
-        read_trim(TG_PATH_RUN, TG_FILE_HEALTH, st->session.health, sizeof st->session.health);
+        st->session.has_info = read_session(&st->session.info);
+        st->session.has_health = read_health(&st->session.health);
     }
     plat_service_state(TG_INIT_UI_SERVICE, st->stock_ui, sizeof st->stock_ui);
     int ro = plat_is_ro(TG_PATH_VENDOR_MOUNT);

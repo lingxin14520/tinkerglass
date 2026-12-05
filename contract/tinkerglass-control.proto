@@ -212,8 +212,32 @@ message Battery {
 
 message TgdSession {
   bool running = 1;
-  string info = 2;                  // run/session: "mode=… tgd=<pid> ui=<pid> started=… healthy=0|1"
-  string health = 3;                // run/health, the loader's report
+  SessionInfo info = 2;             // run/session; absent while none runs
+  LoaderHealth health = 3;          // run/health; absent while none runs, or before the first report
+}
+
+// run/session, written by tgd at each start of the UI and at the health check.
+message SessionInfo {
+  SessionMode mode = 1;
+  int32 tgd_pid = 2;
+  int32 ui_pid = 3;                 // the modded UI tgd started last
+  int64 started_ms = 4;             // device epoch ms of that start (once healthy: of the check)
+  bool healthy = 5;                 // tgd's health check passed
+}
+
+enum SessionMode {
+  SESSION_MODE_UNSPECIFIED = 0;
+  SESSION_MODE_BOOT = 1;            // started at power-on (`tgd boot`)
+  SESSION_MODE_START = 2;           // started from a host or the menu (`tgd start`)
+}
+
+// run/health, the loader's report from inside the UI.
+message LoaderHealth {
+  int32 pid = 1;                    // the UI it is from
+  int32 loaded = 2;                 // modules loaded
+  int32 expected = 3;               // modules to load; -1: not told
+  int64 frames = 4;                 // frames the UI drew; -1: no display service
+  int32 seconds = 5;                // since the UI started
 }
 
 message App {

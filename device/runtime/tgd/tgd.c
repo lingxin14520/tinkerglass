@@ -89,8 +89,18 @@ static void status_json(const tinkerglass_control_v1_TgdStatus *st) {
     else
         printf(",\"battery\":null");
     printf(",\"session\":{\"running\":%s", st->session.running ? "true" : "false");
-    j_opt("info", st->session.info);
-    j_opt("health", st->session.health);
+    char line[256] = "";
+    const tinkerglass_control_v1_SessionInfo *si = &st->session.info;
+    if (st->session.has_info)
+        snprintf(line, sizeof line, TGC_SESSION_FMT, tgd_session_mode(si->mode), (int)si->tgd_pid, (int)si->ui_pid,
+                 (long long)si->started_ms, si->healthy);
+    j_opt("info", line);
+    const tinkerglass_control_v1_LoaderHealth *h = &st->session.health;
+    line[0] = 0;
+    if (st->session.has_health)
+        snprintf(line, sizeof line, TGC_HEALTH_FMT, (int)h->pid, (int)h->loaded, (int)h->expected, (long)h->frames,
+                 (int)h->seconds);
+    j_opt("health", line);
     printf("}");
     j_str("stock_ui", st->stock_ui);
     j_tri("vendor_ro", st->has_vendor_ro, st->vendor_ro);

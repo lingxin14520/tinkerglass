@@ -296,34 +296,17 @@ out:
     pthread_mutex_unlock(&g_launch_mu);
 }
 
-static long session_field(const char *s, const char *key, char *word, size_t n) {
-    char k[32];
-    snprintf(k, sizeof k, "%s=", key);
-    const char *f = strstr(s, k);
-    if (!f) return -1;
-    f += strlen(k);
-    if (word) {
-        size_t l = strcspn(f, " \n");
-        if (l >= n) l = n - 1;
-        memcpy(word, f, l);
-        word[l] = 0;
-    }
-    return strtol(f, NULL, 10);
-}
-
-
 static void do_status(response *r) {
     r->which_body = tinkerglass_control_v1_Response_status_tag;
     tinkerglass_control_v1_Status *s = &r->body.status;
     snprintf(s->version, sizeof s->version, "%s", TG_BUILD_VERSION);
-    char p[TGC_PATH_MAX], info[256];
-    tgc_join(p, sizeof p, TG_PATH_RUN, TG_FILE_SESSION);
-    if (tgc_read(p, info, sizeof info) > 0) {
-        session_field(info, "mode", s->session, sizeof s->session);
-        s->healthy = session_field(info, "healthy", NULL, 0) == 1;
-    }
     tgd_status_fill(&s->tgd_status);     /* the same as `tgd status` (tgd's state.c) */
     s->has_tgd_status = true;
+    const tinkerglass_control_v1_TgdSession *ss = &s->tgd_status.session;
+    if (ss->has_info) {
+        snprintf(s->session, sizeof s->session, "%s", tgd_session_mode(ss->info.mode));
+        s->healthy = ss->info.healthy;
+    }
     pthread_mutex_lock(&g_launch_mu);
     static entry e[MAX_ENTRIES];         /* only under g_launch_mu */
     int n = load_entries(e, MAX_ENTRIES);

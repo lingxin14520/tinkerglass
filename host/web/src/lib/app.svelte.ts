@@ -620,20 +620,20 @@ class App {
   /** Over the link: a UI reload of the running session (the goggles do it), then the health
    *  check, watched through the status. */
   private async reloadOverLink(): Promise<SessionResult> {
-    const before = this.status?.session.info ?? "";
+    const before = this.status?.session.info?.uiPid ?? 0;
     await this.link!.reload();
     return this.reloaded(before);
   }
 
   /** After a UI reload over the link: tgd writes a new session line (a new UI pid); wait until
    *  that one passed its health check. The link itself stays (core.link is not restarted). */
-  private async reloaded(before: string): Promise<SessionResult> {
+  private async reloaded(before: number): Promise<SessionResult> {
     const end = Date.now() + 60_000;
     let s: TgdStatus | null = null;
     while (Date.now() < end && this.g) {
       await sleep(1000);
       s = await this.g.status().catch(() => null);
-      if (s?.session.info && s.session.info !== before && isHealthy(s)) return { ok: true, status: s, denials: null };
+      if (s?.session.info && s.session.info.uiPid !== before && isHealthy(s)) return { ok: true, status: s, denials: null };
     }
     return { ok: !!s && isHealthy(s), status: s, denials: null };
   }
@@ -650,7 +650,7 @@ class App {
   /** Change some settings of a mod. A change that is not live reloads the UI: over the link the
    *  goggles start that themselves, over ADB the session is reloaded from here. */
   setConfig = (mod: string, values: Record<string, string>) => this.guard("Saving", async () => {
-    const before = this.status?.session.info ?? "";
+    const before = this.status?.session.info?.uiPid ?? 0;
     const r = await this.g!.setConfig(mod, values);
     if (!r.reload || !this.status?.session.running) return;
     await this.watched("save", "Applying the settings",
