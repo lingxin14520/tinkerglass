@@ -302,11 +302,6 @@ static void do_status(response *r) {
     snprintf(s->version, sizeof s->version, "%s", TG_BUILD_VERSION);
     tgd_status_fill(&s->tgd_status);     /* the same as `tgd status` (tgd's state.c) */
     s->has_tgd_status = true;
-    const tinkerglass_control_v1_TgdSession *ss = &s->tgd_status.session;
-    if (ss->has_info) {
-        s->session = ss->info.mode;
-        s->healthy = ss->info.healthy;
-    }
     pthread_mutex_lock(&g_launch_mu);
     static entry e[MAX_ENTRIES];         /* only under g_launch_mu */
     int n = load_entries(e, MAX_ENTRIES);

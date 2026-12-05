@@ -146,13 +146,12 @@ message GetStatus {}
 
 message Status {
   string version = 1;               // the running tinkerglass build
-  reserved 2;                       // V1: session as "boot" or "start"
-  SessionMode session = 7;          // how the session was started
-  bool healthy = 3;                 // the session's health check passed
   repeated App apps = 4;            // the installed app entries (menu entries with a program)
+  TgdStatus tgd_status = 6;         // `tgd status`; the session's mode and health: session.info
+  reserved 2, 3;                    // V1: the session's mode as text, and whether it is healthy
   reserved 5;                       // V1: tgd_status as tgd's JSON line
-  reserved "tgd";
-  TgdStatus tgd_status = 6;         // `tgd status`
+  reserved 7;                       // the session's mode while V2 was being made
+  reserved "session", "healthy", "tgd";
 }
 
 // `tgd status`: the values of its JSON line, "" where the JSON has null.

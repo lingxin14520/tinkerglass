@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { buildHostLink, buildHostTgd } from "../../../runtime/tgd/test/hostbuild.ts";
 import { ClientMessage, Code, ControlLink, FILE_CHUNK, FRAME_HEADER, LinkError, PROTOCOL, PowerAction, SessionMode, Role, ServerMessage, Topic, frame, settings, type LinkEvent, type Pipe } from "../../../../host/core/src/link.ts";
 import { LinkGoggles } from "../../../../host/core/src/goggles.ts";
-import { fromJson, fromLink } from "../../../../host/core/src/tgd.ts";
+import { fromJson, fromLink, isHealthy } from "../../../../host/core/src/tgd.ts";
 
 const { after, before, describe, test } = linuxC;
 
@@ -185,8 +185,8 @@ describe("core.link", { timeout: 60_000 }, () => {
     await sleep(100);
     const s = await l.status();
     assert.equal(s.version, "test");
-    assert.equal(s.session, SessionMode.BOOT);
-    assert.equal(s.healthy, true);
+    const t = fromLink(s.tgdStatus!);
+    assert.ok(t.ok && t.session.info?.mode === SessionMode.BOOT && isHealthy(t), JSON.stringify(t));
     assert.deepEqual(s.apps.map((a) => a.entry), ["demo.app", "quick.app", "core.settings.app"]);
     assert.deepEqual(s.apps[0], { entry: "demo.app", label: "Demo", pid: app.pid, ready: true });
     assert.equal(s.apps[1].pid, 0);
