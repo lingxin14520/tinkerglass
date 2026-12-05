@@ -381,6 +381,12 @@ describe("core.link", { timeout: 60_000 }, () => {
     startLink(r);
     const l = await connect(r);
     await l.hello(Role.WEB_APP, "test", 4000);
+    const current = join(r.dir, "vendor/tinkerglass/current");
+    unlinkSync(current);
+    const none = tgdJson();
+    assert.ok(!none.installed && !("index_error" in none), JSON.stringify(none));
+    assert.deepEqual(fromLink((await l.status()).tgdStatus!), none, "nothing installed");
+    symlinkSync(r.version, current);
     assert.deepEqual(fromLink((await l.status()).tgdStatus!), tgdJson(), "an index that does not load");
     // installed, a previous version, a crash, a battery below 0 °C (a negative int32)
     writeFileSync(join(r.version, "index"), ["tinkerglass-index 1", "version 1.0", "id 0badc0de", "sdk 1",
