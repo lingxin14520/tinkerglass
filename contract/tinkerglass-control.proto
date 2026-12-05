@@ -150,7 +150,6 @@ message Status {
   TgdStatus tgd_status = 6;         // `tgd status`; the session's mode and health: session.info
   reserved 2, 3;                    // V1: the session's mode as text, and whether it is healthy
   reserved 5;                       // V1: tgd_status as tgd's JSON line
-  reserved 7;                       // the session's mode while V2 was being made
   reserved "session", "healthy", "tgd";
 }
 
