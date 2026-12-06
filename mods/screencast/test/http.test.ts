@@ -16,18 +16,19 @@ const BIN = join(TMP, "http_driver");
 let out: string[] = [];
 before(() => {
   execFileSync("cc", ["-O1", "-Wall", "-Wextra", "-Werror", "-std=gnu11", "-o", BIN, resolve(HERE, "http_driver.c"),
-    join(BRIDGE, "http.c"), join(BRIDGE, "net.c")], { stdio: "inherit" });
+    join(BRIDGE, "http.c"), join(BRIDGE, "viewer.c"), join(BRIDGE, "net.c")], { stdio: "inherit" });
   out = execFileSync(BIN, { timeout: 30000 }).toString().trim().split("\n");
 });
 after(() => rmSync(TMP, { recursive: true, force: true }));
 
-test("the browser side: routes, response heads, the unit record, and who counts as local", () => {
+test("the browser side: routes, response heads, the unit record, the built-in pages, and who counts as local", () => {
   assert.deepEqual(out, [
-    "routes: stream, status, control (POST only), 404, 405, 400, incomplete, too large",
+    "routes: page, stream, status, control (POST only), 404, 405, 400, incomplete, too large",
     "query: source value, absent, malformed",
     "heads: with and without a length, extra headers, too small",
     "unit head: length, key, codec, pts",
     "stale units: dropped until the next key unit",
+    "pages built in",
     "local networks: private ranges only",
   ]);
 });

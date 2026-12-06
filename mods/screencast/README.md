@@ -70,7 +70,7 @@ app's `?demo=cast` plays (docs/dev.md).
 
 ## Video source and encoder settings
 
-`source` (mod setting, live; used from the next PC or HTTP session) chooses where the video comes from:
+`source` (mod setting, live; used from the next PC or browser session) chooses where the video comes from:
 
 | `source` | what | codec |
 |---|---|---|
@@ -79,7 +79,7 @@ app's `?demo=cast` plays (docs/dev.md).
 
 Our encoder makes HEVC (Main, 1 slice, no B frames, CBR). If it cannot start, the session forwards DJI's liveview
 stream instead and says so in `bridge.log`. `INFO` (TCP) and the flags byte of each `/stream` record (HTTP) name the
-codec. A PC client gets HEVC only when its `HELO` says it decodes it (see Wire format); an HTTP client picks the source with
+codec. A PC client gets HEVC only when its `HELO` says it decodes it (see Wire format); a browser picks the source with
 `/stream?source=`.
 `enc_mbit` (2 to 20, default 4) is our encoder's constant bitrate, `enc_fps` (5 to 60, default 50) its frame rate. The
 source sets the ceiling: the lcdc channel delivers 50 fps (measured: 49.5 to 50.0 fps at the viewer), so 60 gives 50;
@@ -202,8 +202,8 @@ tg config screencast leave_up=on                    # keep a link Screen Cast br
 ```
 
 The web app's panel cannot play the TCP stream (a browser opens no raw TCP or UDP connections) and
-always uses USB; `tg screencast` receives it (ffplay, `--tcp` for OBS, `--out` to record), and an
-app on the network can use the HTTP API (below).
+always uses USB; `tg screencast` receives it (ffplay, `--tcp` for OBS, `--out` to record), and a
+browser on the network watches the bridge's own page (below).
 
 - **Discovery**: while it runs the bridge answers a UDP datagram `TGD?` on `discovery_port`
   (47801, `discovery`) with `TGD! <ipv4> <port>\n`, the address of the interface the request
@@ -217,11 +217,11 @@ app on the network can use the HTTP API (below).
 - **Raw NV12 is limited**: 720x540 at 30 fps is about 125 Mbit/s, which Wi-Fi 4 does not carry.
   Over the network the bridge refuses `--scale=1` and `--scale=2` with "NV12 over the network
   needs --scale=4" (360x270, about 31 Mbit/s). The H.264 liveview (20 Mbit/s at most) is the default.
-- **Security**: the stream, the HTTP API and `POST /control` have no authentication or
+- **Security**: the stream, the browser viewer and `POST /control` have no authentication or
   encryption. Anyone on the network can watch, change the encoder or stop the bridge. Change the
   hotspot's default password, or use `join` on a network you trust.
-- **One stream at a time**, across every way of watching: a second HTTP client, or a PC running `tg screencast`
-  while an HTTP client watches, is refused with "another PC is already casting: one at a time" (a lock in the run
+- **One stream at a time**, across every way of watching: a second browser, or a PC running `tg screencast`
+  while a browser watches, is refused with "another PC is already casting: one at a time" (a lock in the run
   directory). Each connection, `/status` and `/ping` included, is a process of its own; at most 4 run at once.
 - Host tests: `test/net.test.ts` (discovery and the listener), `test/net_client.test.ts` (the PC
   side), `test/net_ask.test.ts` (asking the Network mod for the link and its signal, and Screen
@@ -229,7 +229,7 @@ app on the network can use the HTTP API (below).
 
 ### The control API
 
-On the HTTP port (`http_port`, 47802) the bridge answers, to local-network addresses only
+On the viewer port (`http_port`, 47802) the bridge answers, to local-network addresses only
 (loopback, 10/8, 172.16/12, 192.168/16 and 169.254/16; anything else is dropped), with no password:
 
 - `GET /stream`: 200, no length, until either side closes: records of u32 length, u8 flags (bit 0 key, bit 1 HEVC),
@@ -250,7 +250,7 @@ On the HTTP port (`http_port`, 47802) the bridge answers, to local-network addre
 - `POST /control` is the only POST the bridge takes, and `/control` takes nothing else (a prefetch or a link never
   stops anything):
   - `POST /control?fps=N&mbit=M` (each optional): replaces `enc_fps` and `enc_mbit` until the bridge stops (nothing is
-    saved). A running HEVC stream, HTTP or TCP, applies it before its next frame by restarting the encoder (a few
+    saved). A running HEVC stream, browser or TCP, applies it before its next frame by restarting the encoder (a few
     ms, a key frame); the next stream opens with it. Answer: `{"enc_fps":N,"enc_mbit":M}`, or 400 with the reason.
   - `POST /control?stop=1&network=down`: ends every stream and the bridge (the same path as SIGTERM: listeners closed,
     session processes stopped, encoder drained and closed, DJI's channels released), then takes the network mod's link
@@ -259,6 +259,38 @@ On the HTTP port (`http_port`, 47802) the bridge answers, to local-network addre
 
 The code is `bridge/http.c`, `bridge/status.c` and `bridge/control.c` (`test/http.test.ts`, `test/status.test.ts`,
 `test/control.test.ts`). Set `http` to off to serve none of it on 47802.
+
+## In a browser (a phone)
+
+`GET /` on the viewer port is a page that plays the stream: open `http://192.168.4.1:47802/` on a phone joined to the
+hotspot, or `http://<goggles address>:47802/` on the home network. It plays the video (H.264, or HEVC when `source` is
+`gui`) with no app and no password ([bridge/viewer.html](bridge/viewer.html)). Where the browser has WebCodecs, the page
+decodes the units directly and draws them on a canvas; otherwise it remuxes them to fragmented MP4 and plays them with
+Media Source Extensions, which a plain `http://` page may use. Chrome and Edge give a page WebCodecs only in a secure
+context, so on a phone they play through Media Source here; the page tests for `VideoDecoder` and `EncodedVideoChunk`,
+not for the scheme. The corner names the path in use: `codecs` or `mse`. Media Source works in Chrome and Edge, and in Safari from
+iOS 17.1 (ManagedMediaSource); a browser without either says so. Latency control: the Media Source player holds the
+playhead within about 0.04 s of the newest picture (playback rate up to 1.25 above that, a seek above 0.2 s) and keeps
+at most 10 queued units, the WebCodecs player at most 3 in the decoder; both drop to the next key frame when behind. It
+reconnects after a drop. Not done: a cache of the last GOP for an instant start, because each connection is its own
+process that subscribes to the liveview on connect, so there is nothing to replay; a new viewer waits for the next key
+frame (up to 0.7 s).
+
+The page is the whole viewport with overlays that hide after 3 s: a header (state, size, codec, signal bars), and
+`Full screen`, `Stats` and `Source` buttons. Keys: `f` full screen, `s` stats, `c` the Source sheet, Esc closes the sheets.
+`Full screen` uses element full screen where `document.fullscreenEnabled` is true (desktop, Android, iPadOS); on an
+iPhone the `<video>` goes native full screen (Media Source path) or, on the canvas path, the button explains Add to
+Home Screen and offers the video player. `Stats` shows state, codec and path, size, fps in and shown, Mbit/s, dropped,
+buffer lead, reconnects, latency p50 and p95 (bridge stamp to presented picture), round trip and jitter, signal, and
+what the bridge reports. `Source` lists Auto, H.264 liveview and HEVC composite, each marked with what this browser can
+decode (feature detection, `isTypeSupported`, `VideoDecoder.isConfigSupported`, `mediaCapabilities`); the choice is kept
+in `localStorage` and sent as `GET /stream?source=`. The page asks `/ping` at most once a second and only while a
+stream is open and the page is visible, and `/status` every 2 s (10 s with the chrome hidden); neither counts as
+activity for the bridge's 30 minute idle timer, a page load and an open `/stream` do.
+
+`bridge/viewer.c` is `viewer.html` built in; after editing the page run `node mods/screencast/tools/embed_viewer.ts`
+(a test fails while they differ). Host tests: `test/viewer.test.ts` (the page's logic in node, and its remux checked
+by ffmpeg decoding every frame).
 
 ## Wire format
 

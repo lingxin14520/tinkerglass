@@ -12,7 +12,7 @@ typedef struct {
     int port;                   /* TCP, the stream */
     int discovery;              /* answer UDP discovery on discovery_port */
     int discovery_port;
-    int http;                   /* serve the HTTP API on http_port */
+    int http;                   /* serve the page and the stream to browsers on http_port */
     int http_port;
     leave_t leave;              /* what happens to a link this bridge brought up, when it stops */
     int source;                 /* SRC_* (status.h) */

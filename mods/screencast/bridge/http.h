@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/* Screen Cast's HTTP API over the network: the liveview stream, the bridge's state and its control, as plain HTTP for
- * clients such as a phone app. No authentication: the caller only lets the local network in (net_peer_local).
+/* The browser side of Screen Cast over the network: a page (viewer.html, built in as viewer.c) and the liveview stream
+ * as plain HTTP, so a phone's browser needs nothing installed. No authentication: the caller only lets the local
+ * network in (net_peer_local).
  *
+ *   GET /                 the page
  *   GET /stream           200, no length, until either side closes: records of
  *                         u32 length, u8 flags (bit 0: the unit starts with its parameter sets and an
  *                         IDR frame; bit 1: HEVC, else H.264), u32 pts_ms, one Annex-B access unit; the
@@ -23,7 +25,7 @@
 #define HTTP_AU_HEVC 2
 #define HTTP_SNDBUF_BYTES (48 * 1024)
 
-typedef enum { HTTP_BAD, HTTP_METHOD, HTTP_STREAM, HTTP_PING, HTTP_STATUS, HTTP_CONTROL, HTTP_NOT_FOUND } http_route_t;
+typedef enum { HTTP_BAD, HTTP_METHOD, HTTP_PAGE, HTTP_STREAM, HTTP_PING, HTTP_STATUS, HTTP_CONTROL, HTTP_NOT_FOUND } http_route_t;
 
 /* The bytes of a request read so far: 1 when its head is complete (the route in *r), 0 when more is needed, -1 when
  * it is too large. */
@@ -41,5 +43,8 @@ void http_au_head(uint8_t out[HTTP_AU_HEAD], size_t n, int key, int hevc, uint32
 /* Whether the writer sends an access unit that is age_us old: one older than HTTP_STALE_US is dropped, and so is
  * everything after it until the next key unit (*resync), which is sent however old it is. */
 int http_admit(int *resync, int key, uint64_t age_us);
+
+extern const char viewer_html[];
+extern const size_t viewer_html_len;
 
 #endif

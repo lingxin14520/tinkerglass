@@ -15,6 +15,8 @@ static const char *reason(int code) {
 }
 
 static const struct { const char *path; http_route_t route; } PATHS[] = {
+    { "/", HTTP_PAGE },
+    { "/index.html", HTTP_PAGE },
     { "/stream", HTTP_STREAM },
     { "/ping", HTTP_PING },
     { "/status", HTTP_STATUS },

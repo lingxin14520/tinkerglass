@@ -756,6 +756,10 @@ static void http_session(void) {
         n += (size_t)got;
     }
     switch (route) {
+    case HTTP_PAGE:
+        atomic_store(&g_sh->activity_us, now_us());
+        http_send(200, "text/html; charset=utf-8", NULL, viewer_html, viewer_html_len);
+        break;
     case HTTP_STREAM: stream_http(req, n); break;
     case HTTP_STATUS: http_status(); break;
     case HTTP_CONTROL: http_control(req, n); break;
@@ -1028,7 +1032,7 @@ static int reexec(int link_changed) {
     return 0;
 }
 
-static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)", "HTTP API (TCP)" };
+static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)", "browser viewer (TCP)" };
 
 /* The listeners on the ports the settings name now (they are live): opened, moved or closed; sessions already open
  * go on. at[k]: the port listener k was last set to. */

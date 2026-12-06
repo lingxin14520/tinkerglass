@@ -25,8 +25,9 @@ static uint32_t ip(const char *s) {
 }
 
 int main(void) {
-    CHECK(route("GET / HTTP/1.1\r\nHost: x\r\n\r\n") == HTTP_NOT_FOUND);
-    CHECK(route("GET /index.html HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
+    CHECK(route("GET / HTTP/1.1\r\nHost: x\r\n\r\n") == HTTP_PAGE);
+    CHECK(route("GET /index.html HTTP/1.1\r\n\r\n") == HTTP_PAGE);
+    CHECK(route("GET /?x=1 HTTP/1.1\r\n\r\n") == HTTP_PAGE);
     CHECK(route("GET /stream HTTP/1.1\r\nAccept: */*\r\n\r\n") == HTTP_STREAM);
     CHECK(route("GET /stream?t=1 HTTP/1.1\r\n\r\n") == HTTP_STREAM);
     CHECK(route("GET /streams HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
@@ -38,6 +39,7 @@ int main(void) {
     CHECK(route("POST /controls HTTP/1.1\r\n\r\n") == HTTP_METHOD);
     CHECK(route("POST http://x/control HTTP/1.1\r\n\r\n") == HTTP_BAD);
     CHECK(route("PUT /control HTTP/1.1\r\n\r\n") == HTTP_METHOD);
+    CHECK(route("GET /tls.json HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
     CHECK(route("GET /ping?x=1 HTTP/1.1\r\n\r\n") == HTTP_PING);
     CHECK(route("GET /status HTTP/1.1\r\n\r\n") == HTTP_STATUS);
     CHECK(route("GET /status?x=1 HTTP/1.1\r\n\r\n") == HTTP_STATUS);
@@ -50,7 +52,7 @@ int main(void) {
     memset(big, 'a', sizeof big - 1);
     big[sizeof big - 1] = 0;
     CHECK(route(big) == -200);
-    puts("routes: stream, status, control (POST only), 404, 405, 400, incomplete, too large");
+    puts("routes: page, stream, status, control (POST only), 404, 405, 400, incomplete, too large");
 
     char v[24];
     const char *r1 = "GET /stream?source=hevc-2 HTTP/1.1\r\nHost: x\r\n\r\n";
@@ -105,6 +107,10 @@ int main(void) {
     CHECK(!http_admit(&rs, 0, 0) && rs);
     CHECK(http_admit(&rs, 1, 900000) && !rs && http_admit(&rs, 0, 0));
     puts("stale units: dropped until the next key unit");
+
+    CHECK(viewer_html_len == strlen(viewer_html) && viewer_html_len > 1000);
+    CHECK(!strncmp(viewer_html, "<!doctype html>", 15) && strstr(viewer_html, "/stream"));
+    puts("pages built in");
 
     CHECK(net_addr_local(ip("127.0.0.1")) && net_addr_local(ip("10.1.2.3")) && net_addr_local(ip("192.168.4.50")));
     CHECK(net_addr_local(ip("172.16.0.1")) && net_addr_local(ip("172.31.255.255")) && net_addr_local(ip("169.254.1.1")));

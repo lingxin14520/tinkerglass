@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>tinkerglass</title>
+<style>
+:root{color-scheme:dark;--p:#111c;--a:#8ab4f8;--w:#ffb454;--e:#ff6b6b;--g:#7bd88f}
+html,body{margin:0;height:100%;background:#000;color:#e8e8e8;font:16px system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+video,#c{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+header,nav{position:absolute;left:0;right:0;display:flex;align-items:center;gap:12px;padding:8px max(12px,env(safe-area-inset-left));background:var(--p);transition:opacity .2s}
+header{top:0;padding-top:max(8px,env(safe-area-inset-top))}
+nav{bottom:0;justify-content:center;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.idle header,.idle nav,.idle #s,.idle #h{opacity:0;pointer-events:none}
+.idle{cursor:none}
+.dot{width:12px;height:12px;border-radius:50%;background:#888;flex:none}
+.live{background:var(--g)}.warn{background:var(--w)}.bad{background:var(--e)}
+#fmt{color:#bbb;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sig{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#sig svg{width:22px;height:16px}
+#sig rect{fill:#555}
+#sig{--c:var(--g)}#sig.weak{--c:var(--w)}#sig.vweak{--c:var(--e)}
+.l1 rect:nth-child(-n+1),.l2 rect:nth-child(-n+2),.l3 rect:nth-child(-n+3),.l4 rect:nth-child(-n+4){fill:var(--c)}
+button{font:inherit;color:inherit;background:#2a2a2ae6;border:1px solid #666;border-radius:8px;min-height:44px;min-width:44px;padding:0 16px;cursor:pointer}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+button:disabled{opacity:.5;cursor:not-allowed}
+#fs{min-width:40%;min-height:48px;font-weight:600}
+#s,#h{position:absolute;left:12px;padding:6px 10px;background:var(--p);border-radius:6px;transition:opacity .2s}
+#s{top:calc(56px + env(safe-area-inset-top));pointer-events:none;max-width:calc(100% - 24px)}
+#h{right:12px;bottom:calc(72px + env(safe-area-inset-bottom))}
+a{color:var(--a)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:80%;overflow:auto;background:#111f;border-top:1px solid #444;border-radius:12px 12px 0 0;padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 8px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+th{text-align:left;font-weight:400;color:#bbb;padding:3px 12px 3px 0;white-space:nowrap}
+#spark{width:120px;height:24px;display:block;margin-top:8px}
+.choice{display:block;width:100%;text-align:left;margin:6px 0;min-height:56px}
+small{display:block;color:#bbb}
+.choice[aria-checked=true]{border-color:var(--a)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+<video id="v" muted autoplay playsinline disableremoteplayback></video>
+<canvas id="c" hidden></canvas>
+<header id="top">
+<span id="dot" class="dot"></span><span id="state">connecting</span><span id="fmt"></span>
+<span id="sig" role="img" aria-label="Signal unknown"><svg viewBox="0 0 22 16" aria-hidden="true"><rect x="0" y="11" width="4" height="5"/><rect x="6" y="7" width="4" height="9"/><rect x="12" y="3" width="4" height="13"/><rect x="18" y="0" width="4" height="16"/></svg><span id="sigtext">no signal reading</span></span>
+</header>
+<div id="s" hidden>connecting</div>
+<div id="h" hidden>Lower latency and keep-awake need HTTPS. <a id="hs">Open HTTPS</a> &middot; <a href="/ca">Trust the goggles certificate</a></div>
+<nav id="bar" aria-label="Viewer controls">
+<button id="fs" type="button">Full screen</button>
+<button id="stats" type="button" aria-expanded="false">Stats</button>
+<button id="src" type="button" aria-expanded="false">Source</button>
+</nav>
+<section id="sheet" class="sheet" role="dialog" aria-modal="false" aria-labelledby="sheettitle" hidden>
+<h2><span id="sheettitle">Stream health</span><button id="sheetx" type="button" aria-label="Close">Close</button></h2>
+<table><tbody id="rows"></tbody></table>
+<canvas id="spark" width="120" height="24" role="img" aria-label="Latency, last 60 seconds"></canvas>
+</section>
+<section id="srcsheet" class="sheet" role="dialog" aria-modal="false" aria-labelledby="srctitle" hidden>
+<h2><span id="srctitle">Source</span><button id="srcsheetx" type="button" aria-label="Close">Close</button></h2>
+<div id="choices" role="radiogroup" aria-labelledby="srctitle"></div>
+</section>
+<section id="hssheet" class="sheet" role="dialog" aria-modal="false" aria-labelledby="hstitle" hidden>
+<h2><span id="hstitle">Add to Home Screen</span><button id="hssheetx" type="button" aria-label="Close">Close</button></h2>
+<ol><li>Tap Share.</li><li>Tap Add to Home Screen.</li><li>Open tinkerglass from there.</li></ol>
+<button id="usevideo" type="button">Use video player</button>
+</section>
+</div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<script type="module">
+const TICKS_PER_MS = 90;
+const FIRST_DURATION = 1800;
+const MAX_STEP_MS = 100;
+const LEAD_TARGET = 0.04;
+const LEAD_SEEK = 0.2;
+const MAX_RATE = 1.25;
+const MAX_RECORD = 16 << 20;
+const MAX_QUEUE = 10;
+const MAX_DECODE_QUEUE = 3;
+const MAX_PTS = 240;
+const STORAGE_KEY = "tg.viewer";
+const SCHEMA_KNOWN = 1;
+const PROBE = { h264: "avc1.640028", hevc: "hvc1.1.6.L93.B0" };
+const encoder = new TextEncoder();
+
+function u8(...a) { return Uint8Array.from(a); }
+function u16(n) { return u8(n >> 8 & 255, n & 255); }
+function u32(n) { return u8(n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255); }
+function ascii(s) { return encoder.encode(s); }
+function zeros(n) { return new Uint8Array(n); }
+function cat(parts) {
+  let n = 0;
+  for (const p of parts) n += p.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+function box(type, ...payload) {
+  const body = cat(payload);
+  return cat([u32(body.length + 8), ascii(type), body]);
+}
+function fullbox(type, version, flags, ...payload) {
+  return box(type, u8(version, flags >> 16 & 255, flags >> 8 & 255, flags & 255), ...payload);
+}
+
+const MATRIX = cat([u32(0x10000), zeros(12), u32(0x10000), zeros(12), u32(0x40000000)]);
+
+function nals(buf) {
+  const starts = [];
+  for (let i = 0; i + 2 < buf.length; i++) {
+    if (buf[i] === 0 && buf[i + 1] === 0 && buf[i + 2] === 1) { starts.push(i + 3); i += 2; }
+  }
+  return starts.map((s, k) => {
+    let e = k + 1 < starts.length ? starts[k + 1] - 3 : buf.length;
+    while (e > s && buf[e - 1] === 0) e--;
+    return buf.subarray(s, e);
+  });
+}
+
+function parseUnit(au, hevc) {
+  let vps = null, sps = null, pps = null, key = false;
+  const picture = [];
+  for (const n of nals(au)) {
+    if (hevc) {
+      const t = n[0] >> 1 & 63;
+      if (t === 32) vps = n;
+      else if (t === 33) sps = n;
+      else if (t === 34) pps = n;
+      else if (t < 10 || (t >= 16 && t <= 21)) { if (t >= 16) key = true; picture.push(u32(n.length), n); }
+    } else {
+      const t = n[0] & 31;
+      if (t === 7) sps = n;
+      else if (t === 8) pps = n;
+      else if (t === 1 || t === 5) { if (t === 5) key = true; picture.push(u32(n.length), n); }
+    }
+  }
+  return { vps, sps, pps, key, sample: cat(picture) };
+}
+
+function hevcProfile(sps) {
+  const b = [];
+  for (let i = 2, z = 0; i < sps.length && b.length < 15; i++) {
+    if (z >= 2 && sps[i] === 3) { z = 0; continue; }
+    b.push(sps[i]);
+    z = sps[i] === 0 ? z + 1 : 0;
+  }
+  let compat = 0;
+  for (let i = 0; i < 32; i++) if ((b[2 + (i >> 3)] >> (7 - (i & 7))) & 1) compat |= 1 << i;
+  return { space: b[1] >> 6, tier: b[1] >> 5 & 1, idc: b[1] & 31, compat: compat >>> 0, raw: u32((b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]) >>> 0), constraints: b.slice(6, 12), level: b[12], head: b[1] };
+}
+
+function hevcCodecOf(sps) {
+  const p = hevcProfile(sps);
+  const c = p.constraints.slice();
+  while (c.length > 1 && c[c.length - 1] === 0) c.pop();
+  const hex = c.some((x) => x) ? c.map((x) => x.toString(16)).join(".") : "b0";
+  return `hvc1.${["", "A", "B", "C"][p.space]}${p.idc}.${p.compat.toString(16)}.${p.tier ? "H" : "L"}${p.level}.${hex}`;
+}
+
+function hvcC(vps, sps, pps) {
+  const p = hevcProfile(sps);
+  const arr = (t, n) => [u8(0x80 | t), u16(1), u16(n.length), n];
+  return cat([u8(1, p.head), p.raw, u8(...p.constraints, p.level), u16(0xf000), u8(0xfc, 0xfd, 0xf8, 0xf8), u16(0), u8(0x0f, 3),
+    ...arr(32, vps), ...arr(33, sps), ...arr(34, pps)]);
+}
+
+function codecOf(sps, hevc) {
+  if (hevc) return hevcCodecOf(sps);
+  const h = (b) => b.toString(16).padStart(2, "0");
+  return `avc1.${h(sps[1])}${h(sps[2])}${h(sps[3])}`;
+}
+
+function paramsId(u, hevc) { return codecOf(u.sps, hevc) + ":" + (u.vps ? u.vps.join() : "") + ":" + u.sps.join() + ":" + u.pps.join(); }
+
+function initSegment(sps, pps, width, height, vps) {
+  const entry = vps
+    ? ["hvc1", box("hvcC", hvcC(vps, sps, pps))]
+    : ["avc1", box("avcC", u8(1, sps[1], sps[2], sps[3], 0xff, 0xe1), u16(sps.length), sps, u8(1), u16(pps.length), pps)];
+  const avc1 = box(entry[0], zeros(6), u16(1), zeros(16), u16(width), u16(height), u32(0x480000), u32(0x480000),
+    zeros(4), u16(1), zeros(32), u16(0x18), u16(0xffff), entry[1]);
+  const empty = (t) => fullbox(t, 0, 0, u32(0));
+  const stbl = box("stbl", fullbox("stsd", 0, 0, u32(1), avc1), empty("stts"), empty("stsc"),
+    fullbox("stsz", 0, 0, u32(0), u32(0)), empty("stco"));
+  const minf = box("minf", fullbox("vmhd", 0, 1, zeros(8)),
+    box("dinf", fullbox("dref", 0, 0, u32(1), fullbox("url ", 0, 1))), stbl);
+  const mdia = box("mdia", fullbox("mdhd", 0, 0, u32(0), u32(0), u32(90000), u32(0), u16(0x55c4), u16(0)),
+    fullbox("hdlr", 0, 0, u32(0), ascii("vide"), zeros(12), u8(0x76, 0)), minf);
+  const trak = box("trak", fullbox("tkhd", 0, 3, u32(0), u32(0), u32(1), u32(0), u32(0), zeros(8), u16(0), u16(0),
+    u16(0), u16(0), MATRIX, u32(width << 16), u32(height << 16)), mdia);
+  const moov = box("moov", fullbox("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(0), u32(0x10000), u16(0x100), zeros(10),
+    MATRIX, zeros(24), u32(2)), trak, box("mvex", fullbox("trex", 0, 0, u32(1), u32(1), u32(0), u32(0), u32(0))));
+  return cat([box("ftyp", ascii("isom"), u32(512), ascii("isom"), ascii("iso6"), ascii("avc1"), ascii("hvc1"), ascii("mp41")), moov]);
+}
+
+function fragment(seq, decodeTime, duration, key, sample) {
+  const build = (offset) => box("moof", fullbox("mfhd", 0, 0, u32(seq)),
+    box("traf", fullbox("tfhd", 0, 0x20000, u32(1)),
+      fullbox("tfdt", 1, 0, u32(Math.floor(decodeTime / 4294967296)), u32(decodeTime % 4294967296)),
+      fullbox("trun", 0, 0x701, u32(1), u32(offset), u32(duration), u32(sample.length), u32(key ? 0x2000000 : 0x1010000))));
+  const moof = build(0);
+  return cat([build(moof.length + 8), box("mdat", sample)]);
+}
+
+function records(pending, onUnit) {
+  let o = 0;
+  while (pending.length - o >= 9) {
+    const view = new DataView(pending.buffer, pending.byteOffset + o, 9);
+    const n = view.getUint32(0);
+    if (n > MAX_RECORD) throw new Error("bad record from the goggles");
+    if (pending.length - o < 9 + n) break;
+    onUnit(view.getUint32(5), pending.subarray(o + 9, o + 9 + n), view.getUint8(4));
+    o += 9 + n;
+  }
+  return pending.subarray(o);
+}
+
+function clock() {
+  let last = null, at = 0;
+  return function next(ptsMs) {
+    if (last === null) { last = ptsMs; return { decodeTime: 0, duration: FIRST_DURATION, advance() { at = FIRST_DURATION; } }; }
+    const step = Math.min(MAX_STEP_MS, Math.max(1, (ptsMs - last) | 0)) * TICKS_PER_MS;
+    const t = { decodeTime: at, duration: step, advance() { at += step; } };
+    last = ptsMs;
+    return t;
+  };
+}
+
+function catchUp(lead) {
+  if (lead > LEAD_SEEK) return { rate: 1, seek: true };
+  return { rate: lead > LEAD_TARGET ? 1 + Math.min(MAX_RATE - 1, (lead - LEAD_TARGET) * 3) : 1, seek: false };
+}
+
+function formatBitrate(bps) {
+  if (!Number.isFinite(bps) || bps < 0) return "-";
+  return bps < 1e6 ? `${Math.round(bps / 1000)} kbit/s` : `${(bps / 1e6).toFixed(1)} Mbit/s`;
+}
+
+function formatLatency(p50, p95, rough) {
+  if (p50 === null || p95 === null || p50 === undefined) return "-";
+  return `${rough ? "~" : ""}p50 ${Math.round(p50)}  p95 ${Math.round(p95)} ms`;
+}
+
+function formatMs(v) { return v === null || v === undefined || !Number.isFinite(v) ? "-" : `${v.toFixed(v < 10 ? 1 : 0)} ms`; }
+
+function percentiles(samples, ps) {
+  if (!samples.length) return ps.map(() => null);
+  const v = samples.slice().sort((a, b) => a - b);
+  return ps.map((p) => v[Math.min(v.length - 1, Math.floor(v.length * p / 100))]);
+}
+
+function jitter(rtts) {
+  if (rtts.length < 2) return 0;
+  let s = 0;
+  for (let i = 1; i < rtts.length; i++) s += Math.abs(rtts[i] - rtts[i - 1]);
+  return s / (rtts.length - 1);
+}
+
+function bars(dbm) {
+  if (dbm === null || dbm === undefined || !Number.isFinite(dbm)) return null;
+  return dbm >= -55 ? 4 : dbm >= -62 ? 3 : dbm >= -70 ? 2 : dbm >= -80 ? 1 : 0;
+}
+
+function signalLevel(prev, dbm) {
+  if (dbm === null || dbm === undefined || !Number.isFinite(dbm)) return "unknown";
+  if (dbm < -80) return "very weak";
+  if (dbm < -70) return "weak";
+  if ((prev === "weak" || prev === "very weak") && dbm <= -67) return "weak";
+  return "ok";
+}
+
+function qualityFromPing(rtts, stalls) {
+  const [p95] = percentiles(rtts, [95]);
+  if (p95 === null) return { level: null, unstable: false, p95: null, jitter: 0 };
+  const j = jitter(rtts);
+  const unstable = p95 > 60 || j > 15 || stalls >= 2;
+  return { level: unstable ? 1 : p95 > 30 || j > 8 ? 2 : 3, unstable, p95, jitter: j };
+}
+
+const STATE_WORDS = { connecting: "connecting", waiting: "waiting for a key frame", live: "live", stalled: "stalled", ended: "ended", busy: "busy", unsupported: "unsupported" };
+
+function nextState(state, event) {
+  switch (event) {
+    case "connect": return "connecting";
+    case "open": return state === "busy" || state === "unsupported" ? state : "waiting";
+    case "unit": return state === "unsupported" ? state : "live";
+    case "quiet": return state === "live" ? "stalled" : state;
+    case "end": return state === "busy" || state === "unsupported" ? state : "ended";
+    case "busy": return "busy";
+    case "unsupported": return "unsupported";
+    default: return state;
+  }
+}
+
+function retryDelay(state) { return state === "busy" ? 3000 : 1000; }
+
+function fullscreenPlan(env) {
+  if (env.fullscreenEnabled) return { kind: "element", label: "Full screen" };
+  if (env.iphone) {
+    if (env.path === "mse") {
+      return env.webkitSupportsFullscreen ? { kind: "native", label: "Full screen" }
+        : { kind: "disabled", label: "Full screen", reason: "Full screen starts when the video plays" };
+    }
+    if (env.standalone) return { kind: "none", label: "Full screen", reason: "already" };
+    return { kind: "homescreen", label: "Add to Home Screen" };
+  }
+  return { kind: "disabled", label: "Full screen", reason: "This browser has no full screen" };
+}
+
+const SOURCE_OPTIONS = [
+  { id: "liveview", label: "H.264 liveview", codec: "h264" },
+  { id: "hevc", label: "HEVC composite", codec: "hevc" },
+];
+
+function storedChoice(raw) {
+  try {
+    const v = JSON.parse(raw);
+    if (v && typeof v.source === "string" && SOURCE_OPTIONS.some((o) => o.id === v.source)) return { source: v.source, path: v.path === "mse" ? "mse" : null };
+  } catch (e) {}
+  return null;
+}
+
+async function capabilityPlan(env, stored, configured) {
+  const byCodec = {};
+  for (const codec of ["h264", "hevc"]) {
+    const probe = PROBE[codec];
+    const ok = (await env.wcOk(probe)) || env.mseOk(probe), mc = await env.mcOk(probe);
+    byCodec[codec] = { ok, hw: mc && typeof mc.powerEfficient === "boolean" ? mc.powerEfficient : null };
+  }
+  const options = SOURCE_OPTIONS.map((o) => {
+    const c = byCodec[o.codec];
+    const note = !c.ok ? "not supported here" : c.hw === false ? "plays in software, may stutter" : c.hw ? "plays in hardware here" : "plays here";
+    return { id: o.id, label: o.label, codec: o.codec, ok: c.ok, hw: c.hw, note };
+  });
+  const find = (id) => options.find((o) => o.id === id);
+  const name = (o) => (o.codec === "hevc" ? "HEVC" : "H.264");
+  const choice = stored && find(stored.source).ok ? stored.source : null;
+  let notice = stored && !choice ? "Your saved source is not playable here, so Auto is used" : null;
+  let query = choice;
+  if (!choice && configured && !find(configured).ok) {
+    const pick = options.find((o) => o.ok && o.hw !== false) || options.find((o) => o.ok);
+    query = pick ? pick.id : null;
+    if (pick && find(configured).codec !== pick.codec) notice = `Switched to ${name(pick)}: this device cannot play ${name(find(configured))}`;
+  }
+  return { options, choice, query, notice };
+}
+
+function fallbackSource(options, failedHevc) {
+  const o = options.find((x) => x.ok && (x.codec === "hevc") !== failedHevc);
+  return o ? o.id : null;
+}
+
+function parseStatus(obj) {
+  if (!obj || typeof obj !== "object" || typeof obj.schema !== "number") return null;
+  if (obj.schema > SCHEMA_KNOWN) return { note: "Update the bridge: it speaks a newer status format" };
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const w = obj.wifi && typeof obj.wifi === "object" ? obj.wifi : null;
+  return {
+    version: typeof obj.version === "string" ? obj.version : null,
+    source: typeof obj.source === "string" ? obj.source : null,
+    fps: num(obj.fps), kbitS: num(obj.kbit_s),
+    staleDrops: num(obj.stale_drops), writeMsMax: num(obj.write_ms_max),
+    wifi: w ? {
+      mode: typeof w.mode === "string" ? w.mode : null,
+      band: typeof w.band === "string" ? w.band : null,
+      channel: num(w.channel),
+      rssi: num(w.rssi_dbm), linkMbps: num(w.link_mbps),
+      error: typeof w.signal_error === "string" ? w.signal_error : null,
+    } : null,
+  };
+}
+
+function boundedSet(map, key, value, limit) {
+  map.set(key, value);
+  while (map.size > limit) map.delete(map.keys().next().value);
+}
+
+function mediaPlayer(video, status, lat, stats) {
+  const Source = window.ManagedMediaSource || window.MediaSource;
+  let ms = null, sb = null, url = null, queue = [], seq = 0, needKey = true, ticks = null, params = "";
+  if (!Source) {
+    const e = new Error("this browser cannot play live video (no Media Source Extensions)");
+    e.unsupported = true;
+    throw e;
+  }
+
+  function pump() {
+    if (sb && !sb.updating && queue.length && ms.readyState === "open" && ms.streaming !== false) sb.appendBuffer(queue.shift());
+  }
+  function follow() {
+    const b = video.buffered;
+    if (!b.length) return;
+    const end = b.end(b.length - 1);
+    const lead = end - video.currentTime;
+    stats.lead = lead;
+    const c = catchUp(lead);
+    if (c.seek) video.currentTime = end - 0.02;
+    video.playbackRate = c.rate;
+    if (video.paused) video.play().catch(() => {});
+  }
+  function updated() {
+    follow();
+    const b = video.buffered;
+    if (b.length && video.currentTime - b.start(0) > 8) { sb.remove(b.start(0), video.currentTime - 4); return; }
+    pump();
+  }
+  function open(mime, init) {
+    close();
+    if (!Source.isTypeSupported(mime)) {
+      const e = new Error(`this browser cannot play ${mime}`);
+      e.unsupported = true;
+      throw e;
+    }
+    const mine = ms = new Source();
+    if (window.ManagedMediaSource) video.disableRemotePlayback = true;
+    url = URL.createObjectURL(ms);
+    video.src = url;
+    ms.addEventListener("startstreaming", pump);
+    ms.addEventListener("sourceopen", () => {
+      if (ms !== mine || sb) return;
+      sb = ms.addSourceBuffer(mime);
+      sb.addEventListener("updateend", updated);
+      sb.addEventListener("error", () => status("the browser rejected the video"));
+      queue.unshift(init);
+      pump();
+    });
+  }
+  const timer = setInterval(follow, 20);
+  const ptsOf = new Map();
+  if (lat && video.requestVideoFrameCallback) {
+    const onFrame = (now, meta) => {
+      stats.shown++;
+      const key = Math.round(meta.mediaTime * 90000);
+      let best = null;
+      for (const [k, v] of ptsOf) if (best === null || Math.abs(k - key) < Math.abs(best[0] - key)) best = [k, v];
+      if (best && Math.abs(best[0] - key) < 4500) lat.shown(best[1], meta.expectedDisplayTime || now);
+      video.requestVideoFrameCallback(onFrame);
+    };
+    video.requestVideoFrameCallback(onFrame);
+  }
+  function close() {
+    if (url) URL.revokeObjectURL(url);
+    video.removeAttribute("src");
+    ms = sb = url = null;
+    queue = [];
+    seq = 0;
+    needKey = true;
+    ticks = null;
+    params = "";
+    ptsOf.clear();
+  }
+  function unit(pts, au, flags) {
+    const hevc = (flags & 2) !== 0;
+    const u = parseUnit(au, hevc);
+    if (needKey && !u.key) { stats.dropped++; return; }
+    if (u.key && u.sps && u.pps && (!hevc || u.vps)) {
+      const id = paramsId(u, hevc);
+      if (id !== params) {
+        const init = initSegment(u.sps, u.pps, 1920, 1080, u.vps);
+        init.isInit = true;
+        stats.codec = codecOf(u.sps, hevc);
+        if (!ms) open(`video/mp4; codecs="${stats.codec}"`, init);
+        else queue.push(init);
+        params = id;
+      }
+    }
+    if (!ms || !u.sample.length) return;
+    if (!ticks) ticks = clock();
+    const t = ticks(pts);
+    if (!video.requestVideoFrameCallback) stats.shown++;
+    boundedSet(ptsOf, t.decodeTime, pts, MAX_PTS);
+    t.advance();
+    if (queue.length > MAX_QUEUE) {
+      stats.dropped += queue.filter((q) => !q.isInit).length;
+      queue = queue.filter((q) => q.isInit);
+      if (!u.key) { needKey = true; return; }
+    }
+    needKey = false;
+    queue.push(fragment(++seq, t.decodeTime, t.duration, u.key, u.sample));
+    pump();
+    status(null);
+  }
+  function size() { return video.videoWidth ? [video.videoWidth, video.videoHeight] : null; }
+  function stop() { clearInterval(timer); close(); }
+  return { unit, close, stop, size };
+}
+
+function codecPlayer(video, canvas, status, unsupported, lat, stats) {
+  const ctx = canvas.getContext("2d");
+  let dec = null, needKey = true, params = "", latest = null, latestPts = null, drawing = false, decoded = false, size = null;
+  function draw() {
+    drawing = false;
+    const f = latest, pts = latestPts;
+    latest = null;
+    if (!f) return;
+    if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
+      canvas.width = f.displayWidth;
+      canvas.height = f.displayHeight;
+    }
+    size = [f.displayWidth, f.displayHeight];
+    ctx.drawImage(f, 0, 0);
+    f.close();
+    stats.shown++;
+    if (lat && pts !== null) lat.shown(pts, performance.now());
+    status(null);
+  }
+  function shown(frame) {
+    decoded = true;
+    if (latest) { stats.dropped++; latest.close(); }
+    latest = frame;
+    latestPts = Number.isFinite(frame.timestamp) ? Math.round(frame.timestamp / 1000) : null;
+    if (!drawing) { drawing = true; requestAnimationFrame(draw); }
+  }
+  function stop() {
+    if (dec && dec.state !== "closed") dec.close();
+    dec = null;
+    if (latest) { latest.close(); latest = null; }
+    needKey = true;
+    params = "";
+  }
+  function start(u, hevc) {
+    stop();
+    const config = { codec: codecOf(u.sps, hevc), optimizeForLatency: true };
+    if (hevc) config.description = hvcC(u.vps, u.sps, u.pps);
+    stats.codec = config.codec;
+    dec = new VideoDecoder({
+      output: shown,
+      error: (e) => {
+        status(String(e && e.message || e));
+        const first = !decoded;
+        stop();
+        if (first) unsupported();
+      },
+    });
+    dec.configure(config);
+    params = paramsId(u, hevc);
+    canvas.hidden = false;
+    video.hidden = true;
+  }
+  function unit(pts, au, flags) {
+    const hevc = (flags & 2) !== 0;
+    const u = parseUnit(au, hevc);
+    if (u.key && u.sps && u.pps && (!hevc || u.vps) && params !== paramsId(u, hevc)) {
+      try { start(u, hevc); } catch (e) { stop(); unsupported(); return; }
+    }
+    if (!dec || dec.state !== "configured") return;
+    if (needKey && !u.key) { stats.dropped++; return; }
+    if (dec.decodeQueueSize > MAX_DECODE_QUEUE) {
+      needKey = true;
+      if (!u.key) { stats.dropped++; return; }
+    }
+    needKey = false;
+    dec.decode(new EncodedVideoChunk({ type: u.key ? "key" : "delta", timestamp: pts * 1000, data: hevc ? u.sample : au }));
+  }
+  return { unit, close: stop, stop, size: () => size, lead: () => (dec ? dec.decodeQueueSize : null) };
+}
+
+function latency() {
+  const WRAP = 4294967296, N = 32, RING = 600;
+  const rtts = [], offs = [], lat = [];
+  let timer = 0, inflight = false;
+  async function sample() {
+    if (inflight) return;
+    inflight = true;
+    try {
+      const t0 = performance.now();
+      const r = await (await fetch("/ping", { cache: "no-store" })).json();
+      const t1 = performance.now();
+      offs.push(r.us - (t0 + t1) / 2 * 1000);
+      rtts.push(t1 - t0);
+      if (offs.length > N) { offs.shift(); rtts.shift(); }
+    } catch (e) {
+    } finally { inflight = false; }
+  }
+  function offset() {
+    let b = -1;
+    for (let i = 0; i < rtts.length; i++) if (b < 0 || rtts[i] < rtts[b]) b = i;
+    return b < 0 ? null : offs[b];
+  }
+  function tapTime(ptsMs, nowMs) {
+    const off = offset();
+    if (off === null) return null;
+    const near = (nowMs * 1000 + off) / 1000;
+    const full = ptsMs + Math.round((near - ptsMs) / WRAP) * WRAP;
+    return full - off / 1000;
+  }
+  return {
+    setActive(on) {
+      if (on && !timer) { sample(); timer = setInterval(sample, 1000); }
+      if (!on && timer) { clearInterval(timer); timer = 0; }
+    },
+    shown(ptsMs, atMs) {
+      const tap = tapTime(ptsMs, atMs);
+      if (tap === null) return;
+      lat.push(atMs - tap);
+      if (lat.length > RING) lat.shift();
+    },
+    samples: lat,
+    rtts,
+    rough: () => rtts.length > 0 && Math.min(...rtts) > 50,
+  };
+}
+
+function isIphone(nav) { return /iPhone|iPod/.test(String(nav && nav.userAgent || "")); }
+
+function hasWebCodecs() { return typeof VideoDecoder === "function" && typeof EncodedVideoChunk === "function"; }
+
+function browserEnv() {
+  const Source = window.ManagedMediaSource || window.MediaSource;
+  const hasMse = !!Source && typeof Source.isTypeSupported === "function";
+  const hasWc = hasWebCodecs();
+  return {
+    mseOk: (codec) => hasMse && Source.isTypeSupported(`video/mp4; codecs="${codec}"`),
+    wcOk: async (codec) => {
+      try {
+        return hasWc && !!(await VideoDecoder.isConfigSupported({ codec, codedWidth: 1920, codedHeight: 1080, optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" })).supported;
+      } catch (e) { return false; }
+    },
+    mcOk: async (codec) => {
+      try {
+        return await navigator.mediaCapabilities.decodingInfo({ type: "media-source", video: { contentType: `video/mp4; codecs="${codec}"`, width: 1920, height: 1080, bitrate: 8e6, framerate: 50 } });
+      } catch (e) { return null; }
+    },
+  };
+}
+
+async function tlsHint() {
+  const hint = document.getElementById("h");
+  if (location.protocol !== "http:") return;
+  try {
+    const info = await (await fetch("/tls.json", { cache: "no-store" })).json();
+    if (!info.https) return;
+    document.getElementById("hs").href = `https://${location.hostname}:${info.https}/`;
+    hint.hidden = false;
+  } catch (e) {}
+}
+
+function run() {
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage"), video = $("v"), canvas = $("c"), label = $("s");
+  const stats = { shown: 0, dropped: 0, lead: null, codec: "", records: 0, bytes: 0, reconnects: 0, lastRecord: 0 };
+  const view = { state: "connecting", path: "", fpsIn: 0, fpsShown: 0, bitrate: 0, droppedTotal: 0, status: null, statusFailed: false, level: "unknown", rotated: false, noticeAt: 0, wake: false, hevc: false, spark: [], sheet: null };
+  const stallTimes = [];
+  const lat = latency();
+  let play = null, plan = null, prefs = null, want = null, pathPref = null, controller = null, streaming = false, switching = false;
+
+  const say = (text) => { $("live").textContent = text; };
+  const status = (text) => { label.hidden = text === null; if (text !== null) label.textContent = text; };
+  const notice = (text) => { status(text); say(text); };
+  const store = (v) => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)); } catch (e) {} };
+  const loadStored = () => { try { return storedChoice(localStorage.getItem(STORAGE_KEY)); } catch (e) { return null; } };
+
+  function setState(event, reason) {
+    const prev = view.state;
+    view.state = nextState(prev, event);
+    if (view.state === prev) return;
+    $("state").textContent = STATE_WORDS[view.state];
+    $("dot").className = "dot" + (view.state === "live" ? " live" : view.state === "stalled" || view.state === "busy" || view.state === "waiting" ? " warn" : view.state === "ended" || view.state === "unsupported" ? " bad" : "");
+    say(reason ? `${STATE_WORDS[view.state]}: ${reason}` : STATE_WORDS[view.state]);
+    updateLatencyActive();
+    wakeIdle();
+  }
+
+  function updateLatencyActive() { lat.setActive(streaming && document.visibilityState === "visible"); }
+
+  const fsEnv = () => ({
+    fullscreenEnabled: !!document.fullscreenEnabled,
+    iphone: isIphone(navigator),
+    standalone: !!navigator.standalone || !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches),
+    path: view.path,
+    webkitSupportsFullscreen: !!video.webkitSupportsFullscreen,
+  });
+
+  function updateFs() {
+    const p = fullscreenPlan(fsEnv());
+    const b = $("fs");
+    b.hidden = p.kind === "none";
+    b.disabled = p.kind === "disabled";
+    b.title = p.reason || "";
+    b.textContent = p.kind === "element" && document.fullscreenElement ? "Exit full screen" : p.label;
+    return p;
+  }
+
+  function toggleFullscreen() {
+    const p = updateFs();
+    if (p.kind === "element") {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else {
+        stage.requestFullscreen({ navigationUI: "hide" }).then(() => {
+          try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {}
+        }).catch(() => {});
+      }
+    } else if (p.kind === "native") {
+      video.webkitEnterFullscreen();
+    } else if (p.kind === "homescreen") {
+      openSheet("hssheet");
+    }
+  }
+
+  function setPath(path) {
+    view.path = path;
+    updateFs();
+    updateHeader();
+  }
+
+  function handOver() {
+    pathPref = "mse";
+    startPlayer();
+  }
+
+  function failUnsupported(why) {
+    status(why);
+    const next = plan ? fallbackSource(plan.options, view.hevc) : null;
+    play = { unit() {}, close() {}, stop() {}, size: () => null, lead: () => null, dead: true };
+    if (next && next !== want) {
+      notice(`${why}; trying ${next}`);
+      switchSource(next, false);
+    } else {
+      setState("unsupported", why);
+    }
+  }
+
+  const hasWc = hasWebCodecs();
+  function startPlayer() {
+    if (play) play.stop();
+    const useCodecs = hasWc && pathPref !== "mse";
+    try {
+      play = useCodecs ? codecPlayer(video, canvas, status, handOver, lat, stats) : mediaPlayer(video, status, lat, stats);
+      setPath(useCodecs ? "codecs" : "mse");
+      if (!useCodecs) { canvas.hidden = true; video.hidden = false; }
+    } catch (e) { failUnsupported(e.message); }
+  }
+
+  function switchSource(id, remember) {
+    want = id;
+    if (remember) store(prefs = { source: id, path: pathPref });
+    switching = true;
+    if (controller) controller.abort();
+    renderChoices();
+  }
+
+  const sheets = ["sheet", "srcsheet", "hssheet"];
+  function openSheet(id) {
+    for (const s of sheets) $(s).hidden = s !== id;
+    view.sheet = id;
+    $("stats").setAttribute("aria-expanded", String(id === "sheet"));
+    $("src").setAttribute("aria-expanded", String(id === "srcsheet"));
+    $(`${id}x`).focus();
+    if (id === "sheet") renderHealth();
+    wakeIdle();
+  }
+  function closeSheets() {
+    const was = view.sheet;
+    for (const s of sheets) $(s).hidden = true;
+    view.sheet = null;
+    $("stats").setAttribute("aria-expanded", "false");
+    $("src").setAttribute("aria-expanded", "false");
+    if (was) $(was === "sheet" ? "stats" : was === "srcsheet" ? "src" : "fs").focus();
+    wakeIdle();
+  }
+
+  function renderChoices() {
+    const box = $("choices");
+    box.replaceChildren();
+    if (!plan) return;
+    const entries = [{ id: null, label: "Auto (recommended)", note: plan.options.some((o) => o.ok) ? "the goggles' own setting when this device can play it" : "not supported here", ok: plan.options.some((o) => o.ok) }, ...plan.options];
+    for (const o of entries) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "choice", disabled: !o.ok });
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String((prefs ? prefs.source : null) === o.id));
+      b.append(o.label, Object.assign(document.createElement("small"), { textContent: o.note }));
+      b.addEventListener("click", () => {
+        if (o.id === null) { prefs = null; try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} switchSource(plan.query, false); }
+        else switchSource(o.id, true);
+        closeSheets();
+      });
+      box.appendChild(b);
+    }
+  }
+
+  function recentStalls() {
+    const t = Date.now() - 10000;
+    while (stallTimes.length && stallTimes[0] < t) stallTimes.shift();
+    return stallTimes.length;
+  }
+
+  function updateHeader() {
+    const w = view.status && view.status.wifi;
+    const q = qualityFromPing(lat.rtts.slice(-10), recentStalls());
+    const real = w && w.rssi !== null;
+    const prev = view.level;
+    let n = null, level = "unknown", text = view.statusFailed ? "Signal unknown" : "no signal reading", name = "Signal";
+    if (real) {
+      n = bars(w.rssi);
+      level = signalLevel(prev, w.rssi);
+      text = `${w.rssi} dBm${w.mode === "join" && q.level !== null ? `, link ${q.unstable ? "unstable" : "ok"}` : ""}`;
+      name = w.mode === "join" ? "Goggles to router" : "Your connection to the goggles";
+    } else if (q.level !== null) {
+      n = q.level;
+      level = q.unstable ? "weak" : "ok";
+      text = q.unstable ? "Unstable network" : "Link quality";
+      name = "Link quality";
+    }
+    view.level = level;
+    const sig = $("sig");
+    sig.className = (n === null ? "" : `l${n}`) + (level === "weak" ? " weak" : level === "very weak" ? " vweak" : "");
+    sig.setAttribute("aria-label", n === null ? `${name}: ${text}` : `${name} ${n} of 4, ${text}`);
+    $("sigtext").textContent = text;
+    $("h-signal-name").textContent = name;
+    if (real && level !== prev && level.endsWith("weak") && Date.now() - view.noticeAt > 30000) {
+      view.noticeAt = Date.now();
+      notice(`${level === "weak" ? "Weak" : "Very weak"} signal: move closer to the goggles or the router`);
+    }
+    const sz = play && play.size ? play.size() : null;
+    $("fmt").textContent = [sz && `${sz[0]}x${sz[1]}`, stats.codec && (stats.codec.startsWith("hvc1") ? "HEVC" : "H.264")].filter(Boolean).join(" ");
+  }
+
+  const dash = (v, f) => (v === null || v === undefined ? "-" : f(v));
+
+  const ROWS = [["state", "State"], ["path", "Path"], ["codec", "Codec"], ["size", "Size"], ["fps", "fps in / shown"], ["rate", "Bitrate"], ["drop", "Dropped"], ["lead", "Lead"], ["recon", "Reconnects"], ["lat", "Latency (picture to screen)"], ["rtt", "Round trip"], ["signal", "Signal"], ["bridge", "Goggles"], ["wake", "Screen stays on"]];
+  for (const [id, name] of ROWS) {
+    const tr = document.createElement("tr"), th = document.createElement("th"), td = document.createElement("td");
+    th.setAttribute("scope", "row");
+    th.id = `h-${id}-name`;
+    th.textContent = name;
+    td.id = `h-${id}`;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    $("rows").appendChild(tr);
+  }
+
+  function renderHealth() {
+    const sz = play && play.size ? play.size() : null;
+    const [p50, p95] = percentiles(lat.samples, [50, 95]);
+    const q = qualityFromPing(lat.rtts.slice(-10), 0);
+    const st = view.status;
+    const w = st && st.wifi;
+    const v = {
+      state: STATE_WORDS[view.state],
+      path: view.path ? `${view.path} (${(plan && plan.options.find((x) => x.codec === (view.hevc ? "hevc" : "h264")) || {}).hw === false ? "software" : "hardware"})` : "-",
+      codec: stats.codec || "-",
+      size: sz ? `${sz[0]}x${sz[1]}` : "-",
+      fps: `${view.fpsIn} / ${view.fpsShown}`,
+      rate: formatBitrate(view.bitrate),
+      drop: `${view.droppedTotal} of ${stats.records}`,
+      lead: view.path === "codecs" ? `${play && play.lead() !== null ? play.lead() : 0} frames queued` : dash(stats.lead, (x) => `${x.toFixed(2)} s`),
+      recon: String(stats.reconnects),
+      lat: formatLatency(p50, p95, lat.rough()),
+      rtt: q.p95 === null ? "-" : `p95 ${formatMs(q.p95)}  jitter ${formatMs(q.jitter)}`,
+      signal: w && w.rssi !== null ? `${w.rssi} dBm${w.band ? `, ${w.band} GHz` : ""}${w.channel ? ` channel ${w.channel}` : ""}${w.linkMbps ? `, ${w.linkMbps} Mbit/s` : ""}` : (w && w.error) || "unknown",
+      bridge: st && st.kbitS !== null ? `sent ${formatBitrate(st.kbitS * 1000)}, ${st.fps ?? "-"} fps, stale drops ${st.staleDrops ?? 0}, write max ${st.writeMsMax ?? 0} ms${st.version ? `, build ${st.version}` : ""}` : st && st.version ? `build ${st.version}` : "-",
+      wake: view.wake ? "yes" : "no",
+    };
+    for (const k in v) $(`h-${k}`).textContent = v[k];
+    drawSpark();
+  }
+
+  function drawSpark() {
+    const c = $("spark");
+    const g = c.getContext("2d"), v = view.spark, max = Math.max(...v, 1);
+    g.clearRect(0, 0, c.width, c.height);
+    if (v.length < 2) return;
+    g.strokeStyle = "#8ab4f8";
+    g.beginPath();
+    v.forEach((y, i) => g[i ? "lineTo" : "moveTo"](i * 2, 23 - y / max * 22));
+    g.stroke();
+    c.setAttribute("aria-label", `Latency, last 60 seconds, now ${Math.round(v[v.length - 1])} ms`);
+  }
+
+  let prev = { records: 0, bytes: 0, shown: 0, at: performance.now() };
+  function second() {
+    const now = performance.now();
+    const dt = Math.max(0.001, (now - prev.at) / 1000);
+    view.fpsIn = Math.round((stats.records - prev.records) / dt);
+    view.bitrate = (stats.bytes - prev.bytes) * 8 / dt;
+    view.fpsShown = Math.round((stats.shown - prev.shown) / dt);
+    prev = { records: stats.records, bytes: stats.bytes, shown: stats.shown, at: now };
+    let drops = stats.dropped;
+    if (view.path === "mse" && video.getVideoPlaybackQuality) drops += video.getVideoPlaybackQuality().droppedVideoFrames || 0;
+    view.droppedTotal = drops;
+    if (view.state === "live" && stats.lastRecord && Date.now() - stats.lastRecord > 1000) setState("quiet");
+    const [p50] = percentiles(lat.samples, [50]);
+    if (p50 !== null) { view.spark.push(p50); if (view.spark.length > 60) view.spark.shift(); }
+    updateHeader();
+    if (window.innerHeight > window.innerWidth && view.state === "live" && !view.rotated) {
+      view.rotated = true;
+      notice("Rotate the phone");
+    }
+  }
+  setInterval(second, 1000);
+  setInterval(() => { if (view.sheet === "sheet") renderHealth(); }, 500);
+
+  let idleTimer = 0;
+  function wakeIdle() {
+    stage.classList.remove("idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      const focused = document.activeElement && $("bar").contains(document.activeElement);
+      if (view.state === "live" && !view.sheet && !focused) stage.classList.add("idle");
+    }, 3000);
+  }
+  for (const ev of ["pointermove", "pointerdown", "keydown"]) document.addEventListener(ev, wakeIdle);
+
+  let lastTap = null, tapTimer = 0, lastToggle = 0, downIdle = false;
+  stage.addEventListener("pointerdown", () => { downIdle = stage.classList.contains("idle"); });
+  function interactive(t) { return t && t.closest && t.closest("header, nav, .sheet, #h"); }
+  stage.addEventListener("pointerup", (e) => {
+    if (interactive(e.target)) return;
+    if (video.paused && video.play) video.play().catch(() => {});
+    const now = Date.now();
+    if (lastTap && now - lastTap.at < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) {
+      lastTap = null;
+      clearTimeout(tapTimer);
+      lastToggle = now;
+      toggleFullscreen();
+      return;
+    }
+    lastTap = { at: now, x: e.clientX, y: e.clientY };
+    const wasIdle = downIdle;
+    tapTimer = setTimeout(() => {
+      if (wasIdle) wakeIdle();
+      else if (view.state === "live" && !view.sheet) stage.classList.add("idle");
+    }, 300);
+  });
+  stage.addEventListener("dblclick", (e) => {
+    if (interactive(e.target) || Date.now() - lastToggle < 500) return;
+    lastToggle = Date.now();
+    toggleFullscreen();
+  });
+
+  $("fs").addEventListener("click", toggleFullscreen);
+  $("stats").addEventListener("click", () => (view.sheet === "sheet" ? closeSheets() : openSheet("sheet")));
+  $("src").addEventListener("click", () => { renderChoices(); if (view.sheet === "srcsheet") closeSheets(); else openSheet("srcsheet"); });
+  for (const id of sheets) $(`${id}x`).addEventListener("click", closeSheets);
+  $("usevideo").addEventListener("click", () => {
+    if (prefs) { prefs.path = "mse"; store(prefs); } else store({ source: plan && plan.query ? plan.query : "liveview", path: "mse" });
+    handOver();
+    closeSheets();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") closeSheets();
+    else if (e.key === "f") toggleFullscreen();
+    else if (e.key === "s") $("stats").click();
+    else if (e.key === "c") $("src").click();
+  });
+  document.addEventListener("fullscreenchange", () => {
+    updateFs();
+    if (!document.fullscreenElement) { try { screen.orientation.unlock(); } catch (e) {} }
+    keepAwake();
+  });
+  video.addEventListener("webkitendfullscreen", () => { if (video.play) video.play().catch(() => {}); });
+
+  let wake = null;
+  const keepAwake = async () => {
+    if (!navigator.wakeLock || document.visibilityState !== "visible" || wake) return;
+    try {
+      wake = await navigator.wakeLock.request("screen");
+      view.wake = true;
+      wake.addEventListener("release", () => { wake = null; view.wake = false; });
+    } catch (e) { wake = null; }
+  };
+  document.addEventListener("visibilitychange", () => { keepAwake(); updateLatencyActive(); if (document.visibilityState === "visible") pollStatus(); });
+  video.addEventListener("playing", keepAwake);
+  keepAwake();
+
+  let statusTimer = 0;
+  async function pollStatus() {
+    clearTimeout(statusTimer);
+    if (document.visibilityState === "visible") {
+      try {
+        const res = await fetch("/status", { cache: "no-store" });
+        const parsed = parseStatus(await res.json());
+        view.statusFailed = !parsed || !!parsed.note;
+        if (parsed && parsed.note) notice(parsed.note);
+        else if (parsed) view.status = parsed;
+      } catch (e) {
+        view.statusFailed = true;
+      }
+      updateHeader();
+    }
+    const slow = stage.classList.contains("idle") && !view.sheet;
+    statusTimer = setTimeout(pollStatus, slow ? 10000 : 2000);
+  }
+
+  async function connectLoop() {
+    for (;;) {
+      if (play.dead) startPlayer();
+      switching = false;
+      controller = new AbortController();
+      try {
+        setState("connect");
+        status("connecting");
+        const q = want ? `?source=${encodeURIComponent(want)}` : "";
+        const res = await fetch(`/stream${q}`, { cache: "no-store", signal: controller.signal });
+        if (!res.ok) {
+          const text = (await res.text()) || `HTTP ${res.status}`;
+          if (/already casting/.test(text)) setState("busy");
+          throw new Error(text);
+        }
+        setState("open");
+        streaming = true;
+        updateLatencyActive();
+        status("waiting for a key frame");
+        const reader = res.body.getReader();
+        let pending = new Uint8Array(0);
+        stats.lastRecord = Date.now();
+        const watch = setInterval(() => { if (Date.now() - stats.lastRecord > 3000) status("no video from the goggles"); }, 1000);
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            pending = records(pending.length ? cat([pending, value]) : value, (pts, au, flags) => {
+              const now = Date.now();
+              if (stats.lastRecord && now - stats.lastRecord > 200 && view.state === "live") stallTimes.push(now);
+              stats.lastRecord = now;
+              stats.records++;
+              stats.bytes += 9 + au.length;
+              view.hevc = (flags & 2) !== 0;
+              setState("unit");
+              play.unit(pts, au, flags);
+            });
+          }
+        } finally { clearInterval(watch); }
+        status("the stream ended");
+        setState("end");
+      } catch (e) {
+        if (!switching) {
+          status(String(e && e.message || e));
+          if (view.state !== "busy" && view.state !== "unsupported") setState("end");
+        }
+        if (e && e.unsupported) { failUnsupported(e.message); }
+      }
+      streaming = false;
+      updateLatencyActive();
+      if (play) play.close();
+      if (switching) continue;
+      if (view.state === "unsupported") return;
+      stats.reconnects++;
+      await new Promise((r) => setTimeout(r, retryDelay(view.state)));
+    }
+  }
+
+  (async () => {
+    prefs = loadStored();
+    pathPref = prefs && prefs.path;
+    let configured = null;
+    try {
+      const parsed = parseStatus(await (await fetch("/status", { cache: "no-store" })).json());
+      if (parsed && !parsed.note) { view.status = parsed; configured = parsed.source; }
+    } catch (e) {}
+    try {
+      plan = await capabilityPlan(browserEnv(), prefs, configured);
+    } catch (e) {
+      plan = null;
+    }
+    if (plan) {
+      want = plan.query;
+      if (prefs && !plan.choice) { prefs = null; try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} }
+      if (plan.notice) notice(plan.notice);
+    }
+    startPlayer();
+    if (!hasWc || pathPref === "mse") tlsHint();
+    updateFs();
+    wakeIdle();
+    pollStatus();
+    connectLoop();
+  })();
+}
+
+if (typeof document !== "undefined") run();
+</script>
+</body>
+</html>
