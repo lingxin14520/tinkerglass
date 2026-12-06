@@ -53,3 +53,17 @@ test("codecOf spells profile, constraint flags and level as WebCodecs wants them
   assert.equal(codecOf(Uint8Array.of(0x67, 0x42, 0xc0, 0x1f)), "avc1.42c01f");
   assert.equal(codecOf(Uint8Array.of(0x67, 0x4d, 0x00, 0x0a)), "avc1.4d000a");
 });
+
+test("an HEVC key access unit gives the hvc1 codec string, an hvcC description and a length-prefixed sample", () => {
+  const vps = [0x40, 1, 0xc, 1];
+  const sps = [0x42, 1, 1, 0x21, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x96, 0xa0];
+  const pps = [0x44, 1, 0xc0, 0x73];
+  const idr = [0x28, 1, 7, 8];
+  const au = accessUnit(bytes(SC4, vps, SC4, sps, SC4, pps, SC4, idr), true);
+  assert.equal(au.key, true);
+  assert.equal(au.codec, "hvc1.1.6.H150.b0");
+  assert.deepEqual([...au.sample!], [0, 0, 0, 4, ...idr]);
+  assert.deepEqual([...au.description!.subarray(0, 13)], [1, 0x21, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x96]);
+  const p = accessUnit(bytes(SC4, [0x02, 1, 9]), true);
+  assert.deepEqual([p.key, p.codec, [...p.sample!]], [false, undefined, [0, 0, 0, 3, 2, 1, 9]]);
+});

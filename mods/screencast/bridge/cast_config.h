@@ -15,6 +15,9 @@ typedef struct {
     int http;                   /* serve the HTTP API on http_port */
     int http_port;
     leave_t leave;              /* what happens to a link this bridge brought up, when it stops */
+    int source;                 /* SRC_* (status.h) */
+    int enc_mbit;               /* our encoder's bitrate */
+    int enc_fps;                /* its frame rate (at most the source's) */
 } cast_cfg_t;
 
 /* malformed values keep the default; read again for each session and each pass of the bridge's loop (the settings

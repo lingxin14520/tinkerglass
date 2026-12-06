@@ -9,20 +9,27 @@
  *
  *   PC -> goggles
  *     HELO  u32 version, u32 nonce, u32 pixfmt, u32 scale, u32 fps
- *           (0 for pixfmt, scale or fps: the bridge's default; pixfmt 0 is H264; with pixfmt
- *           H264, the liveview stream, scale and fps must be 0; with pixfmt NV12, the drone's
- *           camera picture, scale and fps thin it)
+ *           (0 for scale or fps: the bridge's default. pixfmt 0 or H264: DJI's H.264 liveview. pixfmt HEVC:
+ *           the client decodes either codec, so it gets the video source the mod setting source chooses, HEVC
+ *           from our encoder, or the liveview when that is the setting or the encoder cannot start; INFO names
+ *           which. Clients from before HEVC send 0 or H264 and never get HEVC. With these scale and fps must
+ *           be 0; with pixfmt NV12, the drone's camera picture, scale and fps thin it)
  *     PING  u64 pc_us
  *     QUIT
  *   goggles -> PC
- *     INFO  u32 version, u32 nonce, u32 w, u32 h, u32 fps, u32 pixfmt
- *     FRAM  u64 pts_us, u32 seq, frame (with pixfmt H264 one Annex-B
- *           access unit of the liveview stream: an IDR frame comes with its SPS/PPS in front,
+ *     INFO  u32 version, u32 nonce, u32 w, u32 h, u32 fps, u32 pixfmt (the codec or format that
+ *           FRAM carries: a PC that asked for 0 learns here whether it is H264 or HEVC)
+ *     FRAM  u64 pts_us, u32 seq, frame (with pixfmt H264 or HEVC one Annex-B
+ *           access unit: an IDR frame comes with its SPS/PPS (HEVC: VPS/SPS/PPS) in front,
  *           and the first frame of a session is one; seq counts the frames sent, so a gap
  *           never appears; the stream resumes at an IDR frame after a drop; with pixfmt NV12 one
  *           frame of the drone's camera, w x h from INFO: w*h bytes of Y, then w*h/2 bytes of
  *           interleaved U and V, no padding; INFO comes after the first frame is in, so w x h
  *           are the real size; the newest frame wins when the PC is behind)
+ *     STMP  u32 seq, u64 tap_us, u64 done_us, u64 send_us: in front of each FRAM, the bridge's CLOCK_MONOTONIC
+ *           (now_us) when the picture reached the bridge from its source (the MDC callback; for DJI's liveview
+ *           when its access unit did), when the encoder finished the access unit, and when the write of the
+ *           FRAM began; the PC's latency measurement (PONG gives the clock offset). Readers ignore unknown tags
  *     PONG  u64 pc_us, u64 device_us
  *     STAT  u64 device_us, u32 interval_ms, then over that interval: u32 in (frames the source
  *           made: MDC callbacks), u32 sent (FRAM records), u32 dropped
@@ -43,15 +50,18 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "control.h"
 #include "tg_usbvideo.h"
 
 #define SCREENCAST_VERSION      5u
 #define SCREENCAST_PIXFMT_H264  1u
 #define SCREENCAST_PIXFMT_NV12  2u
+#define SCREENCAST_PIXFMT_HEVC  3u
 #define SCREENCAST_MAX_RECORD   (16u << 20)
 #define SCREENCAST_HELO_BODY    20u
 #define SCREENCAST_INFO_BODY    24u
 #define SCREENCAST_STAT_BODY    52u
+#define SCREENCAST_STMP_BODY    28u
 
 uint64_t now_us(void);
 /* $TG_RUN_DIR/<name>, default tinkerglass's run/screencast */
@@ -62,7 +72,8 @@ typedef struct {
     uint8_t *data;              /* malloc'd; the receiver frees it */
     size_t n;
     uint64_t pts_us;            /* now_us() when it arrived */
-    int key;                    /* starts with SPS/PPS: a point to start decoding at */
+    uint64_t done_us;           /* now_us() when the encoder finished it (0: pts_us) */
+    int key;                    /* starts with the parameter sets (SPS/PPS, HEVC's VPS too): a point to start decoding at */
 } au_t;
 
 /* 0, or -1 with the reason in why */
@@ -93,5 +104,23 @@ int  drone_peek_size(int *w, int *h);
 int  drone_next(dframe_t *out, int ms);
 void drone_counters(lv_counters_t *c);
 void drone_close(void);
+
+/* ---- hevc_enc.c: our HEVC encoder on the hardware (contracts "liveview_lcdc", "hevc_enc") ---------------------- */
+#define ENC_UNAVAILABLE (-2)
+/* 0, -1 with the reason in why, or ENC_UNAVAILABLE when the hardware encoder cannot be used (the caller may forward
+ * DJI's stream instead); the first access unit is an IDR frame with its parameter sets in front */
+int  enc_open(const enc_want_t *want, char *why, size_t n);
+void enc_size(int *w, int *h);     /* the encoded size and rate, and the bitrate in kbit/s in effect */
+int  enc_fps(void);
+int  enc_kbps(void);
+/* new settings (POST /control): applied before the next frame, with a restart and a key frame */
+void enc_reconfigure(const enc_want_t *want);
+/* 1 an access unit in *out (pts_us: when its picture arrived); 0 none within ms; -1 the media data service died, or
+ * the encoder was judged bad (enc_verdict) */
+int  enc_next(au_t *out, int ms);
+int  enc_verdict(void);             /* ENC_JUDGE_* (status.h) of the encoder's first seconds */
+void enc_counters(lv_counters_t *c);
+void enc_request_key(void);         /* the next access unit is an IDR frame (the encoder restarts) */
+void enc_close(void);
 
 #endif

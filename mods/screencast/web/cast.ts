@@ -4,7 +4,7 @@ import { devPath } from "#core/contract.ts";
 import { connectControl, openInterface, Role, USB_PROTOCOL, type ControlLink, type Pipe, type UsbInterface } from "#core/link.ts";
 import { accessUnit, type AccessUnit } from "./h264.ts";
 import type { Health } from "./health.ts";
-import { hello, newNonce, PIXFMT, ping, quit, Reader, type Info, type Want } from "./wire.ts";
+import { hello, isVideo, newNonce, PIXFMT, ping, quit, Reader, type Info, type Want } from "./wire.ts";
 
 export interface CastOptions {
   /** over USB: the goggles (the bridge is started through the control link) */
@@ -127,7 +127,7 @@ export async function startCast(o: CastOptions): Promise<Cast> {
         for (const m of reader.push(chunk)) {
           if (m.type === "info") { info = m.info; h.start(m.info); gotInfo.resolve(m.info); }
           else if (m.type === "frame" && info) {
-            const au = info.pixfmt === PIXFMT.H264 ? accessUnit(m.data) : null;
+            const au = isVideo(info.pixfmt) ? accessUnit(m.data, info.pixfmt === PIXFMT.HEVC) : null;
             h.frame(m.data.length, au ? au.key : true, m.ptsUs);
             o.onFrame(m.data, info, m.ptsUs, au);
             gotFrame.resolve();

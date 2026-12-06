@@ -505,7 +505,7 @@ register("doctor", {
 });
 
 register("screencast", {
-  summary: "watch the goggles' H.264 liveview (drone video + OSD) or the drone's own picture (raw NV12) here (Screen Cast mod, over USB or the network)",
+  summary: "watch the goggles' liveview (drone video + OSD: DJI's H.264, or HEVC from our encoder when the mod's source is gui) or the drone's own picture (raw NV12) here (Screen Cast mod, over USB or the network)",
   usage: "tg screencast [--host=HOST[:PORT] | --discover] [--source=liveview|drone] [--scale=1|2|4] [--fps=1..30] [--out=FILE | --stdout | --tcp[=PORT]]",
   run: async (a, out) => {
     const num = (k: string, ok: (n: number) => boolean, what: string) => {
@@ -521,7 +521,7 @@ register("screencast", {
     const source = flagStr(a, "source") ?? (scale !== undefined || fps !== undefined ? "drone" : "liveview");
     if (source !== "liveview" && source !== "drone") throw new Error("--source must be liveview or drone");
     if (source === "liveview" && (scale !== undefined || fps !== undefined))
-      throw new Error("--source=liveview is H.264 at the size and rate the goggles encode it: no --scale or --fps");
+      throw new Error("--source=liveview has the size and rate the goggles encode it at: no --scale or --fps");
     const format = source === "drone" ? "nv12" : "h264";
     const host = flagStr(a, "host");
     const discover = a.flags.has("discover");
@@ -544,7 +544,7 @@ register("screencast", {
 });
 
 register("screencast stop", {
-  summary: "stop Screen Cast on the goggles as the menu's \"Stop Screen Cast and network\" does: every stream ends, DJI's video channels are released, then the network mod's link goes down (the mods keep running; tg stop stops them all)",
+  summary: "stop Screen Cast on the goggles as the menu's \"Stop Screen Cast and network\" does: every stream ends, the encoder and DJI's video channels are released, then the network mod's link goes down (the mods keep running; tg stop stops them all)",
   usage: "tg screencast stop",
   run: async (a, out) => {
     // the second menu entry of mods/screencast/mod.json runs `screencast_bridge stop`

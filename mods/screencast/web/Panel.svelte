@@ -11,7 +11,7 @@
   import { Health, type Snapshot } from "./health.ts";
   import { canDecodeH264, H264_UNSUPPORTED, H264Player } from "./player.ts";
   import { nv12Size, nv12ToRgba } from "./nv12.ts";
-  import { PIXFMT, type Format, type Info } from "./wire.ts";
+  import { isVideo, type Format, type Info } from "./wire.ts";
 
   const FORMAT_KEY = "tinkerglass.screencast.format";
   const FORMATS: Format[] = ["h264", "nv12"];
@@ -46,7 +46,7 @@
   onMount(() => { tick = setInterval(() => { if (snap) refresh(); }, 250); });
 
   function frame(data: Uint8Array, i: Info, ptsUs: number, au: AccessUnit | null) {
-    if (i.pixfmt !== PIXFMT.H264 || !au) { void draw(data, i, ptsUs); return; }
+    if (!isVideo(i.pixfmt) || !au) { void draw(data, i, ptsUs); return; }
     void player?.push(data, ptsUs, au);
   }
 
@@ -144,7 +144,7 @@
   {:else}
     <div class="row">
       <button onclick={stop}>Stop</button>
-      {#if info && info.pixfmt !== PIXFMT.H264}<span class="small mono">{info.fps} fps asked</span>{/if}
+      {#if info && !isVideo(info.pixfmt)}<span class="small mono">{info.fps} fps asked</span>{/if}
     </div>
   {/if}
   {#if format === "h264"}

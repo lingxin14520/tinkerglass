@@ -1,7 +1,7 @@
 // What a PC knows about a running Screen Cast: rates, frame sizes, drops, latency, the state the
 // stream is in. Pure (a clock is passed in); the panel draws a Snapshot, `tg screencast` prints
 // healthLine() of it.
-import { PIXFMT, type Info, type Stat } from "./wire.ts";
+import { isVideo, type Info, type Stat } from "./wire.ts";
 
 /** No frame for this long: the stream is stalled. */
 export const STALL_MS = 1000;
@@ -182,7 +182,7 @@ export class Health {
     const t = this.ms();
     this.roll(t);
     const since = this.last === null ? null : t - this.last;
-    const key = this.info?.pixfmt === PIXFMT.H264;
+    const key = !!this.info && isVideo(this.info.pixfmt);
     let state: StreamState, detail: string;
     if (this.reason !== null) { state = "ended"; detail = this.reason; }
     else if (!this.info) { state = "connecting"; detail = "starting the bridge on the goggles"; }

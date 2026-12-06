@@ -211,6 +211,36 @@
     "queue_frames": 1,
     "frame_max": 8388608
   },
+  "liveview_lcdc": {
+    "$comment": "The composited liveview picture (drone video + OSD, no menus or PiP) as raw NV12 duss_frame_buffers: the input of app_liveview_pipe.json, where OMX.dji.video_reader.mdc reads this channel and DJI's VC8000E encoder writes zv900_app_liveview_chn. A receiver gets the same frames the stock encoder does. Registration fields as liveview_clean (frame buffers).",
+    "channel": "zv900_liveview_lcdc_chn",
+    "channel_id": 1,
+    "device": "local_mdc",
+    "pri": 2,
+    "periodic": 10,
+    "buffer_type": 0,
+    "buffer_size": 816,
+    "buffer_size2": 16384,
+    "max_buffer_count": 4,
+    "async_receive": 1,
+    "receiver_name": "tinkerglass_screencast",
+    "first_frame_ms": 3000
+  },
+  "hevc_enc": {
+    "$comment": "The hardware HEVC encoder through the DUSS venc HAL, as DJI's own encoders drive it (mods/screencast/bridge/hevc_enc.c): venc_device and ion_device are DUSS logical names registered by duss_hal_initialize (no /dev nodes of those names exist). Measured on the goggles: HEVC Main, one slice, no B frames, CBR; 1080p submit to access unit 30 ms at 50 fps. H.264 on the same encoder gave no output while the liveview was wedged (docs/safety.md).",
+    "libs": ["libduml_hal.so", "libduml_vcodec.so"],
+    "venc_device": "/dev/venc0",
+    "ion_device": "/dev/ion0",
+    "stream_buffers": 6,
+    "stream_buffer_bytes": 1048576,
+    "screen_fps": 50,
+    "idr_interval_s": 1,
+    "fps_min": 5,
+    "fps_max": 60,
+    "mbit_default": 4,
+    "mbit_min": 2,
+    "mbit_max": 20
+  },
   "network": {
     "$comment": "The network mod (mods/network): its program (bin, run with the mod's run dir and config), the state file other mods read in its run dir, and how long the holder polls its link and `down` waits for it. Format: mods/network/README.md.",
     "mod": "network",

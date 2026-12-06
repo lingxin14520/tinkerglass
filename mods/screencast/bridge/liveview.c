@@ -87,7 +87,7 @@ static void on_buffer(void *attr, void *buf, int flag, void *ctx) {
         return;
     }
     g_need_key = 0;
-    g_q[(g_head + g_count++) % TG_LIMIT_LIVEVIEW_QUEUE_MAX] = (au_t){ au, n, now_us(), key };
+    g_q[(g_head + g_count++) % TG_LIMIT_LIVEVIEW_QUEUE_MAX] = (au_t){ au, n, now_us(), 0, key };
     g_bytes += n;
     pthread_cond_signal(&g_cv);
     pthread_mutex_unlock(&g_mu);

@@ -24,7 +24,7 @@
     <span class="pill {tone}">{snap.state}</span>
     {#if snap.detail}<span class="small muted">{snap.detail}</span>{/if}
     {#if snap.info}
-      <span class="small mono muted">{snap.info.w}×{snap.info.h}{snap.info.pixfmt === PIXFMT.H264 ? " H.264" : " NV12"}</span>
+      <span class="small mono muted">{snap.info.w}×{snap.info.h}{snap.info.pixfmt === PIXFMT.HEVC ? " HEVC" : snap.info.pixfmt === PIXFMT.H264 ? " H.264" : " NV12"}</span>
     {/if}
   </div>
   <dl class="grid small">

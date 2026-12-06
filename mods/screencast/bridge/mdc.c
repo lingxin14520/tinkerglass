@@ -26,6 +26,7 @@ int mdc_load(char *why, size_t n) {
            (mdc.receiver_release = sym("mdc_receiver_release", why, n)) &&
            (mdc.buffer_get_sb = sym("mdc_buffer_get_dusssb", why, n)) &&
            (mdc.buffer_get_fb = sym("mdc_buffer_get_dussfb", why, n)) &&
+           (mdc.buffer_retain = sym("mdc_buffer_retain", why, n)) && (mdc.buffer_release = sym("mdc_buffer_release", why, n)) &&
            (mdc.mem_map = sym("duss_hal_mem_map", why, n)) && (mdc.mem_unmap = sym("duss_hal_mem_unmap", why, n))
                ? 0 : -1;
 }

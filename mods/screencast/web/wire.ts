@@ -2,7 +2,10 @@
 // a 4-byte big-endian length and a payload that starts with a 4-byte tag.
 
 export const VERSION = 5;
-export const PIXFMT = { H264: 1, NV12: 2 } as const;
+export const PIXFMT = { H264: 1, NV12: 2, HEVC: 3 } as const;
+
+/** Annex-B access units (H.264 or HEVC) rather than raw frames. */
+export const isVideo = (pixfmt: number) => pixfmt === PIXFMT.H264 || pixfmt === PIXFMT.HEVC;
 export const MAX_RECORD = 16 << 20;
 const HELO_BODY = 20;
 const INFO_BODY = 24;
@@ -10,8 +13,9 @@ const STAT_BODY = 52;
 
 /** "nv12" is the drone source: the camera picture without OSD as raw NV12 frames (Y plane, then
  *  interleaved UV; w*h*3/2 bytes); scale and fps apply.
- *  "h264" is the liveview source: the goggles' own encoded video + OSD stream, Annex-B access
- *  units; it has the size and rate the goggles encode at, so scale and fps stay unset. */
+ *  "h264" is the video source: Annex-B access units of the goggles' own liveview (H.264, video + OSD), or
+ *  of their HEVC encoder when the mod setting source says so (the HELO says HEVC: this side decodes both);
+ *  INFO says which. It has the size and rate the goggles encode at, so scale and fps stay unset. */
 export type Format = "h264" | "nv12";
 /** What the PC asks for; anything left out is the bridge's default (the liveview; for the drone 720x540, 30 fps). */
 export interface Want { format?: Format; scale?: 1 | 2 | 4; fps?: number }
@@ -56,7 +60,7 @@ export function hello(nonce: number, want: Want): Uint8Array {
   const b = new Uint8Array(HELO_BODY), dv = new DataView(b.buffer);
   dv.setUint32(0, VERSION);
   dv.setUint32(4, nonce);
-  dv.setUint32(8, want.format === "h264" ? PIXFMT.H264 : want.format === "nv12" ? PIXFMT.NV12 : 0);
+  dv.setUint32(8, want.format === "nv12" ? PIXFMT.NV12 : PIXFMT.HEVC);
   dv.setUint32(12, want.scale ?? 0);
   dv.setUint32(16, want.fps ?? 0);
   return record("HELO", b);

@@ -11,7 +11,7 @@ import { discover, DISCOVERY_PORT, type Endpoint } from "./discover.ts";
 import { startCast, type Cast } from "../../../mods/screencast/web/cast.ts";
 import { Health, healthLine } from "../../../mods/screencast/web/health.ts";
 import { DEFAULTS } from "../../../mods/screencast/web/settings.ts";
-import { PIXFMT, type Info, type Want } from "../../../mods/screencast/web/wire.ts";
+import { isVideo, PIXFMT, type Info, type Want } from "../../../mods/screencast/web/wire.ts";
 
 export interface ScreencastOpts {
   want: Want;
@@ -143,7 +143,7 @@ const bounded = (p: Promise<unknown>) => Promise.race([p.catch(() => {}), new Pr
 /** How ffmpeg reads this stream. */
 function input(info: Info): string[] {
   if (info.pixfmt === PIXFMT.NV12) return ["-f", "rawvideo", "-pixel_format", "nv12", "-video_size", `${info.w}x${info.h}`, "-framerate", String(info.fps)];
-  return ["-f", "h264", "-framerate", String(info.fps)];
+  return ["-f", info.pixfmt === PIXFMT.HEVC ? "hevc" : "h264", "-framerate", String(info.fps)];
 }
 
 function tcpSink(port: number, info: Info, log: (s: string) => void, fail: (why: string) => void): Sink {
@@ -190,7 +190,7 @@ export function makeSink(o: ScreencastOpts, info: Info, fail: (why: string) => v
       return tcpSink(o.port ?? 7878, info, o.log, fail);
     case "ffplay": {
       // a live source: no probing delay, no buffering
-      const live = info.pixfmt === PIXFMT.H264 ? ["-fflags", "nobuffer", "-flags", "low_delay", "-probesize", "32768"] : [];
+      const live = isVideo(info.pixfmt) ? ["-fflags", "nobuffer", "-flags", "low_delay", "-probesize", "32768"] : [];
       const child = spawn("ffplay", ["-loglevel", "warning", ...live, ...input(info), "-i", "-", "-window_title", `goggles ${info.w}x${info.h}`],
         { stdio: ["pipe", "inherit", "inherit"] });
       const exited = new Promise<void>((ok) => {
@@ -235,7 +235,7 @@ export async function screencast(o: ScreencastOpts): Promise<string> {
   if (failure) void running.stop(failure);
   const { info } = running;
   o.log(info.pixfmt === PIXFMT.NV12 ? `casting the drone's picture, NV12 ${info.w}x${info.h} at up to ${info.fps} fps`
-    : `casting the liveview stream, H.264 ${info.w}x${info.h}`);
+    : `casting ${info.pixfmt === PIXFMT.HEVC ? "our HEVC encoder's picture" : "the liveview stream, H.264"} ${info.w}x${info.h}`);
   // with --stdout the frames own stdout and the health lines would only add noise on stderr
   const report = o.sink === "stdout" ? undefined : setInterval(() => o.log(healthLine(health.snapshot())), HEALTH_EVERY_MS);
   const interrupt = () => void running.stop("stopped here");

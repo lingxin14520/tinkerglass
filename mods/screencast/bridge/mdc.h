@@ -39,6 +39,8 @@ struct mdc_api {
     int (*receiver_release)(void *);
     int (*buffer_get_sb)(void *, void **);     /* duss_stream_buffer (encoded) */
     int (*buffer_get_fb)(void *, void **);     /* duss_frame_buffer (decoded) */
+    int (*buffer_retain)(void *);              /* the receiver returns a buffer when its callback returns; a retained one stays until released */
+    int (*buffer_release)(void *);
     int (*mem_map)(uint64_t, void **);
     int (*mem_unmap)(uint64_t);
 };

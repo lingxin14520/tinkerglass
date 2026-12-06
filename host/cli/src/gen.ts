@@ -76,7 +76,7 @@ export function genHeader(): string {
   L.push(`#define TG_SCREEN_W ${device.screen.w}`);
   L.push(`#define TG_SCREEN_H ${device.screen.h}`);
   L.push("");
-  for (const [prefix, block] of [["TG_LIVEVIEW", device.liveview], ["TG_LIVEVIEW_CLEAN", device.liveview_clean]] as const) {
+  for (const [prefix, block] of [["TG_LIVEVIEW", device.liveview], ["TG_LIVEVIEW_CLEAN", device.liveview_clean], ["TG_LIVEVIEW_LCDC", device.liveview_lcdc], ["TG_HEVC_ENC", device.hevc_enc]] as const) {
     for (const [k, v] of Object.entries(block)) {
       if (k.startsWith("$")) continue;
       if (Array.isArray(v)) {

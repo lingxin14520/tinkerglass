@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "cast_config.h"
+#include "status.h"
 #include "tg_contract.h"
 
 #define CONFIG_MAX 8192
@@ -60,6 +61,9 @@ void cast_config(cast_cfg_t *c) {
     c->http = 1;
     c->http_port = 47802;
     c->leave = LEAVE_AUTO;
+    c->source = SRC_LIVEVIEW;
+    c->enc_mbit = TG_HEVC_ENC_MBIT_DEFAULT;
+    c->enc_fps = TG_HEVC_ENC_SCREEN_FPS;
     const char *env = getenv("TG_CONFIG_FILE");
     char path[320], text[CONFIG_MAX], v[64];
     snprintf(path, sizeof path, "%s", env && *env ? env : TG_PATH_CONFIG "/screencast.conf");
@@ -70,6 +74,15 @@ void cast_config(cast_cfg_t *c) {
     if (conf_value(text, "http", v, sizeof v)) c->http = flag_or(v, c->http);
     if (conf_value(text, "http_port", v, sizeof v)) c->http_port = port_or(v, c->http_port);
     if (conf_value(text, "leave_up", v, sizeof v)) c->leave = !strcmp(v, "on") ? LEAVE_ON : !strcmp(v, "off") ? LEAVE_OFF : LEAVE_AUTO;
+    if (conf_value(text, "source", v, sizeof v)) c->source = !strcmp(v, "gui") ? SRC_HEVC : SRC_LIVEVIEW;
+    if (conf_value(text, "enc_mbit", v, sizeof v)) {
+        int m = atoi(v);
+        c->enc_mbit = m < TG_HEVC_ENC_MBIT_MIN ? TG_HEVC_ENC_MBIT_MIN : m > TG_HEVC_ENC_MBIT_MAX ? TG_HEVC_ENC_MBIT_MAX : m;
+    }
+    if (conf_value(text, "enc_fps", v, sizeof v)) {
+        int f = atoi(v);
+        c->enc_fps = f < TG_HEVC_ENC_FPS_MIN ? TG_HEVC_ENC_FPS_MIN : f > TG_HEVC_ENC_FPS_MAX ? TG_HEVC_ENC_FPS_MAX : f;
+    }
 }
 
 int cast_listen_port(const cast_cfg_t *c, int k) {

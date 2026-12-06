@@ -3,7 +3,8 @@
  * screencast_bridge — goggles side of Screen Cast: the drone's video to a PC over USB or the network.
  *
  *   dji_media_server ── liveview channel (MDC, H.264) ──► liveview.c ──┐
- *   dji_media_server ── wireless-decoder channel (MDC, NV12) ─► drone.c ┴─► send
+ *   dji_media_server ── wireless-decoder channel (MDC, NV12) ─► drone.c ┤
+ *   dji_media_server ── composited picture (MDC, NV12) ─► hevc_enc.c ───┴─► send
  *                                                                          │
  *                                          USB video interface, or TCP over the network mod's link
  *
@@ -45,7 +46,6 @@
 
 #include "bridge.h"
 #include "cast_config.h"
-#include "control.h"
 #include "http.h"
 #include "net.h"
 #include "net_ask.h"
@@ -63,6 +63,8 @@
 #define KIDS_STOP_MS 2000
 #define MAX_KIDS 4
 #define SIGNAL_EVERY_US 2000000ull
+#define REEXEC_ENV "TG_SCREENCAST_REEXEC"   /* "<re-executions so far> <1: this bridge brought the link up>" */
+#define RC_REEXEC 3
 
 #ifndef TG_BUILD_VERSION
 #define TG_BUILD_VERSION "dev"
@@ -81,6 +83,9 @@ static status_shared_t g_sh_local;
 static status_shared_t *g_sh = &g_sh_local;     /* a page shared with the session processes (status.h) */
 static uint64_t g_start_us;
 static pid_t g_sampler;
+static char **g_argv;
+static int g_reexecs;                  /* times this bridge was started again for a fresh encoder state */
+static int g_reexec_link;              /* the bridge before the re-execution brought the link up */
 
 uint64_t now_us(void) {
     struct timespec ts;
@@ -213,6 +218,8 @@ static int g_fps;
 static uint32_t g_pixfmt;
 static int g_scale;                    /* the drone source: 1, 2 or 4 */
 static int g_w, g_h;                   /* the drone source: the size of its frames */
+static int g_enc;                      /* our HEVC encoder's source for this session (SRC_*; SRC_LIVEVIEW: DJI's H.264 stream) */
+static int g_enc_mbit;
 
 static void end_session(const char *why) {
     if (!g_end[0]) snprintf(g_end, sizeof g_end, "%s", why);
@@ -298,16 +305,36 @@ static void handle_pc(void) {
     if (poll(&pf, 1, 0) == 1 && rx_more(0) < 0) end_session("the PC is gone");
 }
 
+/* our encoder's settings in effect: the mod's, with what POST /control changed since the bridge started */
+static enc_want_t enc_wanted(const cast_cfg_t *cfg) {
+    enc_want_t base = { cfg->enc_fps, cfg->enc_mbit };
+    enc_want_t ov = { atomic_load(&g_sh->ctl_fps), atomic_load(&g_sh->ctl_mbit) };
+    return control_effective(&base, &ov);
+}
+
+/* A POST /control since the stream opened (*gen) is applied to our encoder now. */
+static void follow_control(int *gen) {
+    int g = atomic_load(&g_sh->ctl_gen);
+    if (g == *gen) return;
+    *gen = g;
+    if (!g_enc) return;
+    cast_cfg_t cfg;
+    cast_config(&cfg);
+    enc_want_t w = enc_wanted(&cfg);
+    vlog("control: %d fps, %d Mbit/s asked", w.fps, w.mbit);
+    enc_reconfigure(&w);
+}
+
 typedef struct {
     uint64_t at;
-    unsigned long bytes, frames, write_ms_max;
+    unsigned long bytes, frames, write_ms_max, callbacks;
 } stream_window_t;
 
-static void stream_publish(stream_window_t *w, unsigned long skipped) {
+static void stream_publish(stream_window_t *w, unsigned long skipped, int enc) {
     uint64_t t = now_us();
     if (t - w->at < 1000000) return;
     lv_counters_t c;
-    liveview_counters(&c);
+    if (enc) enc_counters(&c); else liveview_counters(&c);
     unsigned long us = (unsigned long)(t - w->at);
     atomic_store(&g_sh->kbit_s, (unsigned)(w->bytes * 8000000ul / us / 1000));
     atomic_store(&g_sh->fps, (int)((w->frames * 1000000ul + us / 2) / us));
@@ -315,48 +342,65 @@ static void stream_publish(stream_window_t *w, unsigned long skipped) {
     atomic_store(&g_sh->drops, (unsigned)c.dropped);
     atomic_store(&g_sh->stale_drops, (unsigned)skipped);
     atomic_store(&g_sh->activity_us, t);
+    atomic_store(&g_sh->source_fps, (int)(((c.callbacks - w->callbacks) * 1000000ul + us / 2) / us));
+    if (enc) {
+        int ew, eh;
+        enc_size(&ew, &eh);
+        atomic_store(&g_sh->width, ew);
+        atomic_store(&g_sh->height, eh);
+        atomic_store(&g_sh->target_kbit_s, (unsigned)enc_kbps());
+    }
     w->at = t;
+    w->callbacks = c.callbacks;
     w->bytes = w->frames = w->write_ms_max = 0;
 }
 
-static void stream_announce(void) {
-    atomic_store(&g_sh->source, SRC_LIVEVIEW);
-    atomic_store(&g_sh->width, 0);
-    atomic_store(&g_sh->height, 0);
+static void stream_announce(int enc) {
+    atomic_store(&g_sh->source, enc);
+    atomic_store(&g_sh->width, enc ? g_w : 0);
+    atomic_store(&g_sh->height, enc ? g_h : 0);
     atomic_store(&g_sh->fps, 0);
     atomic_store(&g_sh->kbit_s, 0);
+    atomic_store(&g_sh->target_kbit_s, enc ? (unsigned)g_enc_mbit * 1000u : 0);
     atomic_store(&g_sh->drops, 0);
     atomic_store(&g_sh->stale_drops, 0);
     atomic_store(&g_sh->write_ms_max, 0);
     atomic_store(&g_sh->activity_us, now_us());
+    atomic_store(&g_sh->source_fps, 0);
     atomic_store(&g_sh->streaming_pid, (int)getpid());
 }
 
-/* The liveview source: the access units go out as they come, nothing is encoded here. */
-static void stream_h264(void) {
+/* The video sources: the access units (DJI's H.264, or our HEVC) go out as they come. */
+static void stream_au(void) {
     unsigned long sent = 0, dropped = 0;
     uint64_t bytes = 0, delay = 0, report = now_us() + 5000000u;
     uint32_t seq = 0;
     acc_t acc;
     lv_counters_t c;
-    liveview_counters(&c);
+    if (g_enc) enc_counters(&c); else liveview_counters(&c);
     acc_reset(&acc, c.callbacks, c.dropped);
-    stream_window_t win = { now_us(), 0, 0, 0 };
-    stream_announce();
+    stream_window_t win = { now_us(), 0, 0, 0, c.callbacks };
+    int gen = atomic_load(&g_sh->ctl_gen);
+    stream_announce(g_enc);
     while (!atomic_load(&g_stop)) {
         handle_pc();
-        stream_publish(&win, 0);
-        liveview_counters(&c);
+        follow_control(&gen);
+        stream_publish(&win, 0, g_enc);
+        if (g_enc) enc_counters(&c); else liveview_counters(&c);
         if (stat_send(&acc, c.callbacks, c.dropped, c.queue) < 0) { end_session("the PC stopped reading"); break; }
         au_t au;
-        int r = liveview_next(&au, 20);
-        if (r < 0) { end_session("liveview: the media data service died"); break; }
+        int r = g_enc ? enc_next(&au, 20) : liveview_next(&au, 20);
+        if (r < 0) { end_session(g_enc ? "hevc: the encoder or the media data service stopped" : "liveview: the media data service died"); break; }
         if (r == 0) continue;
-        uint8_t head[12];
+        uint8_t head[12], stmp[SCREENCAST_STMP_BODY];
         put64(head, au.pts_us);
-        put32(head + 8, seq++);
+        put32(head + 8, seq);
         uint64_t w0 = now_us();
-        int bad = send_record("FRAM", head, sizeof head, au.data, au.n) < 0;
+        put32(stmp, seq++);
+        put64(stmp + 4, au.pts_us);
+        put64(stmp + 12, au.done_us ? au.done_us : au.pts_us);
+        put64(stmp + 20, w0);
+        int bad = send_record("STMP", stmp, sizeof stmp, NULL, 0) < 0 || send_record("FRAM", head, sizeof head, au.data, au.n) < 0;
         acc_frame(&acc, au.n, au.key, now_us() - au.pts_us, now_us() - w0);
         unsigned long wms = (unsigned long)((now_us() - w0) / 1000);
         if (wms > win.write_ms_max) win.write_ms_max = wms;
@@ -447,6 +491,47 @@ static int stream_lock(void) {
     return 0;
 }
 
+/* source (SRC_*; -1: the setting), or DJI's liveview when the hardware encoder cannot start: 0, or -1 with the
+ * reason in why. Sets g_enc, g_enc_mbit, g_pixfmt, g_w, g_h and g_fps. */
+static int open_video(char *why, size_t n, int source) {
+    cast_cfg_t cfg;
+    cast_config(&cfg);
+    if (source < 0) source = cfg.source;
+    enc_want_t want = enc_wanted(&cfg);
+    g_enc = SRC_LIVEVIEW;
+    g_enc_mbit = want.mbit;
+    g_pixfmt = SCREENCAST_PIXFMT_H264;
+    if (status_source_for(g_sh, source) != source) {
+        vlog("hevc: off after a failure; forwarding DJI's liveview");
+    } else if (source != SRC_LIVEVIEW) {
+        int r = enc_open(&want, why, n);
+        if (r == 0) {
+            status_enc_opened(g_sh, (int)getpid());
+            g_enc = source;
+            g_pixfmt = SCREENCAST_PIXFMT_HEVC;
+            enc_size(&g_w, &g_h);
+            g_fps = enc_fps();
+            return 0;
+        }
+        if (r != ENC_UNAVAILABLE) return -1;
+        vlog("%s; forwarding DJI's liveview stream instead", why);
+    }
+    g_fps = TG_LIVEVIEW_FPS_HINT;
+    why[0] = 0;
+    return liveview_open(why, n);
+}
+
+static void close_video(int enc) {
+    if (!enc) {
+        liveview_close();
+        return;
+    }
+    int bad = enc_verdict() > ENC_JUDGE_OK;
+    enc_close();
+    status_enc_closed(g_sh, (int)getpid());
+    if (bad) status_enc_slow(g_sh);
+}
+
 static void session(const char *refuse) {
     uint8_t h[SCREENCAST_HELO_BODY];
     if (await_hello(h, now_us() + g_helo_s * 1000000ull) < 0) {
@@ -460,9 +545,9 @@ static void session(const char *refuse) {
                  version, SCREENCAST_VERSION);
     } else if (refuse) {
         snprintf(why, sizeof why, "%s", refuse);
-    } else if (pixfmt == SCREENCAST_PIXFMT_H264 && (scale || fps)) {
-        snprintf(why, sizeof why, "the liveview stream has the size and rate the goggles encode it at: scale and fps must be 0");
-    } else if ((pixfmt && pixfmt != SCREENCAST_PIXFMT_H264 && pixfmt != SCREENCAST_PIXFMT_NV12) ||
+    } else if ((pixfmt == SCREENCAST_PIXFMT_H264 || pixfmt == SCREENCAST_PIXFMT_HEVC) && (scale || fps)) {
+        snprintf(why, sizeof why, "the video stream has the size and rate the goggles encode it at: scale and fps must be 0");
+    } else if ((pixfmt && pixfmt != SCREENCAST_PIXFMT_H264 && pixfmt != SCREENCAST_PIXFMT_HEVC && pixfmt != SCREENCAST_PIXFMT_NV12) ||
                (scale && !valid_scale(scale)) || fps > TG_LIMIT_SCREENCAST_FPS_MAX) {
         snprintf(why, sizeof why, "unsupported request: format %u, scale %u, %u fps", pixfmt, scale, fps);
     } else if (g_net && pixfmt == SCREENCAST_PIXFMT_NV12 && (scale ? scale : DRONE_DEFAULT_SCALE) != 4) {
@@ -472,15 +557,16 @@ static void session(const char *refuse) {
     } else {
         why[0] = 0;
     }
-    g_pixfmt = pixfmt ? pixfmt : SCREENCAST_PIXFMT_H264;
-    const int live = g_pixfmt == SCREENCAST_PIXFMT_H264;
+    const int live = pixfmt != SCREENCAST_PIXFMT_NV12;
+    g_pixfmt = live ? SCREENCAST_PIXFMT_H264 : SCREENCAST_PIXFMT_NV12;
+    g_enc = SRC_LIVEVIEW;
     g_scale = live ? 1 : scale ? (int)scale : DRONE_DEFAULT_SCALE;
     g_fps = live ? TG_LIVEVIEW_FPS_HINT : fps ? (int)fps : DRONE_DEFAULT_FPS;
     g_w = TG_SCREEN_W / g_scale;
     g_h = TG_SCREEN_H / g_scale;
     if (!why[0]) {
         g_live_used = 1;       /* DJI's library may start binder threads even when the open fails */
-        if (live) liveview_open(why, sizeof why);
+        if (live) open_video(why, sizeof why, pixfmt == SCREENCAST_PIXFMT_HEVC ? -1 : SRC_LIVEVIEW);
         else if (drone_open(g_scale, g_fps, why, sizeof why) == 0) drone_peek_size(&g_w, &g_h);
     }
     if (send_info(nonce, g_w, g_h) < 0) { vlog("the PC is not reading"); return; }
@@ -489,9 +575,9 @@ static void session(const char *refuse) {
         send_done(why);
         return;
     }
-    if (live) vlog("casting the liveview stream, H.264 %dx%d", TG_SCREEN_W, TG_SCREEN_H);
+    if (live) vlog("casting %s, %s %dx%d", g_enc ? "our encoded picture" : "the liveview stream", g_pixfmt == SCREENCAST_PIXFMT_HEVC ? "HEVC" : "H.264", g_w, g_h);
     else vlog("casting the drone's picture, NV12 %dx%d at up to %d fps", g_w, g_h, g_fps);
-    if (live) { stream_h264(); liveview_close(); }
+    if (live) { stream_au(); close_video(g_enc); }
     else { stream_nv12(); drone_close(); }
     vlog("session ended: %s", g_end);
     if (!g_exit) send_done(g_end);
@@ -531,8 +617,9 @@ static void http_text(int code, const char *text) {
 /* GET /stream: the liveview's access units as they come (http.h); nothing is encoded here. */
 static void stream_http(const char *req, size_t reqn) {
     char why[200], id[24];
+    int want = -1;
     int q = http_query(req, reqn, "source", id, sizeof id);
-    if (q < 0 || (q > 0 && status_source_index(id) < 0)) {
+    if (q < 0 || (q > 0 && (want = status_source_index(id)) < 0)) {
         http_text(400, "unknown source");
         return;
     }
@@ -542,7 +629,7 @@ static void stream_http(const char *req, size_t reqn) {
     }
     g_live_used = 1;
     net_set_sndbuf(g_cfd, HTTP_SNDBUF_BYTES);
-    if (liveview_open(why, sizeof why) < 0) {
+    if (open_video(why, sizeof why, want) < 0) {
         vlog("browser: %s", why);
         http_text(503, why);
         return;
@@ -552,23 +639,29 @@ static void stream_http(const char *req, size_t reqn) {
     int bad = !hn || web_write(head, hn) < 0;
     unsigned long sent = 0, skipped = 0;
     int resync = 0;
-    stream_window_t win = { now_us(), 0, 0, 0 };
-    stream_announce();
-    if (!bad) vlog("browser: casting the liveview stream, H.264");
+    const int enc = g_enc, hevc = g_pixfmt == SCREENCAST_PIXFMT_HEVC;
+    lv_counters_t c0;
+    if (enc) enc_counters(&c0); else liveview_counters(&c0);
+    stream_window_t win = { now_us(), 0, 0, 0, c0.callbacks };
+    int gen = atomic_load(&g_sh->ctl_gen);
+    stream_announce(enc);
+    if (!bad) vlog("browser: casting %s, %s", enc ? "our encoded picture" : "the liveview stream", hevc ? "HEVC" : "H.264");
     while (!bad && !atomic_load(&g_stop)) {
         if (web_gone()) break;
-        stream_publish(&win, skipped);
+        follow_control(&gen);
+        stream_publish(&win, skipped, enc);
         au_t au;
-        int r = liveview_next(&au, 50);
-        if (r < 0) { vlog("browser: liveview: the media data service died"); break; }
+        int r = enc ? enc_next(&au, 50) : liveview_next(&au, 50);
+        if (r < 0) { vlog("browser: %s", enc ? "hevc: the encoder or the media data service stopped" : "liveview: the media data service died"); break; }
         if (r == 0) continue;
         if (!http_admit(&resync, au.key, now_us() - au.pts_us)) {
             free(au.data);
             skipped++;
+            if (enc) enc_request_key();
             continue;
         }
         uint8_t unit[HTTP_AU_HEAD];
-        http_au_head(unit, au.n, au.key, 0, (uint32_t)(au.pts_us / 1000));
+        http_au_head(unit, au.n, au.key, hevc, (uint32_t)(au.pts_us / 1000));
         uint64_t t0 = now_us();
         bad = web_write(unit, sizeof unit) < 0 || web_write(au.data, au.n) < 0;
         unsigned long ms = (unsigned long)((now_us() - t0) / 1000);
@@ -579,7 +672,7 @@ static void stream_http(const char *req, size_t reqn) {
         sent++;
     }
     atomic_store(&g_sh->streaming_pid, 0);
-    liveview_close();
+    close_video(enc);
     vlog("browser: ended after %lu frames, %lu stale ones dropped", sent, skipped);
 }
 
@@ -599,11 +692,17 @@ static void http_status(void) {
         inet_ntop(AF_INET, &peer.sin_addr, g_sh->peer, sizeof g_sh->peer);
     atomic_store(&g_sh->status_us, now);
     int pid = atomic_load(&g_sh->streaming_pid);
+    cast_cfg_t cfg;
+    cast_config(&cfg);
     status_view_t v = {
         .version = TG_BUILD_VERSION,
         .uptime_s = (unsigned)((now - g_start_us) / 1000000ull),
         .busy = stream_busy(),
         .clients = pid > 0 && kill((pid_t)pid, 0) == 0,
+        .idle_source = cfg.source,
+        .idle_target_kbit_s = enc_wanted(&cfg).mbit * 1000,
+        .enc_fps = enc_wanted(&cfg).fps,
+        .enc_mbit = enc_wanted(&cfg).mbit,
         .control = 1,
         .now_us = now,
     };
@@ -613,7 +712,7 @@ static void http_status(void) {
     else http_text(503, "status too large");
 }
 
-/* POST /control (control.h): the stop */
+/* POST /control (control.h): new encoder settings for this bridge's life, or the stop */
 static void http_control(const char *req, size_t n) {
     control_t c;
     char why[160], body[160];
@@ -621,15 +720,26 @@ static void http_control(const char *req, size_t n) {
         http_text(400, why);
         return;
     }
-    char who[INET_ADDRSTRLEN] = "?";
-    struct sockaddr_in peer;
-    socklen_t pl = sizeof peer;
-    if (getpeername(g_cfd, (struct sockaddr *)&peer, &pl) == 0 && peer.sin_family == AF_INET) inet_ntop(AF_INET, &peer.sin_addr, who, sizeof who);
-    vlog("control: stop%s, asked by %s", c.link_down ? " and the link down" : "", who);
-    if (c.link_down) atomic_store(&g_sh->stop_link, 1);
-    snprintf(body, sizeof body, "{\"stopping\":true,\"network_down\":%s}", c.link_down ? "true" : "false");
+    if (c.stop) {
+        char who[INET_ADDRSTRLEN] = "?";
+        struct sockaddr_in peer;
+        socklen_t pl = sizeof peer;
+        if (getpeername(g_cfd, (struct sockaddr *)&peer, &pl) == 0 && peer.sin_family == AF_INET) inet_ntop(AF_INET, &peer.sin_addr, who, sizeof who);
+        vlog("control: stop%s, asked by %s", c.link_down ? " and the link down" : "", who);
+        if (c.link_down) atomic_store(&g_sh->stop_link, 1);
+        snprintf(body, sizeof body, "{\"stopping\":true,\"network_down\":%s}", c.link_down ? "true" : "false");
+        http_send(200, "application/json", NULL, body, strlen(body));
+        kill(getppid(), SIGTERM);
+        return;
+    }
+    if (c.want.fps >= 0) atomic_store(&g_sh->ctl_fps, c.want.fps);
+    if (c.want.mbit >= 0) atomic_store(&g_sh->ctl_mbit, c.want.mbit);
+    atomic_fetch_add(&g_sh->ctl_gen, 1);
+    cast_cfg_t cfg;
+    cast_config(&cfg);
+    enc_want_t w = enc_wanted(&cfg);
+    snprintf(body, sizeof body, "{\"enc_fps\":%d,\"enc_mbit\":%d}", w.fps, w.mbit);
     http_send(200, "application/json", NULL, body, strlen(body));
-    kill(getppid(), SIGTERM);
 }
 
 static void http_session(void) {
@@ -793,6 +903,8 @@ static void reap_kids(void) {
         if (r > 0 && (!g_kid_busy[i] || !WIFEXITED(st)))
             vlog("session process %d %s %d", (int)r, WIFEXITED(st) ? "exited with" : "died of signal",
                  WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st));
+        if (r > 0 && status_enc_reaped(g_sh, (int)r))
+            vlog("session process %d died with the encoder open: liveview from now on", (int)r);
         g_kid[i] = 0;
     }
 }
@@ -900,6 +1012,22 @@ static void sampler_poll(void) {
     g_sampler = pid;
 }
 
+/* Our encoder failed in this process (status.h, bridge_reexec_due): start the bridge again in place (same pid and name,
+ * so tgd, bridge.pid and the menu entry still see it; bridge_exec_self) for a fresh draw. Returns only when that
+ * fails: 0. */
+static int reexec(int link_changed) {
+    char env[32];
+    snprintf(env, sizeof env, "%d %d", g_reexecs + 1, link_changed);
+    vlog("encoder %s: starting again (%d of %d)", atomic_load(&g_sh->enc_failed) == ENC_FAIL_SLOW ? "slow" : "died",
+         g_reexecs + 1, BRIDGE_REEXEC_MAX);
+    if (g_log) fflush(g_log);
+    setenv(REEXEC_ENV, env, 1);
+    bridge_exec_self(g_argv);
+    unsetenv(REEXEC_ENV);
+    vlog("cannot start again: %s", strerror(errno));
+    return 0;
+}
+
 static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)", "HTTP API (TCP)" };
 
 /* The listeners on the ports the settings name now (they are live): opened, moved or closed; sessions already open
@@ -929,6 +1057,7 @@ static int serve_net(void) {
         else vlog("the network is not up: %s", msg);
         return g_exit ? 0 : 1;
     }
+    if (g_reexec_link) link.changed = 1;
     vlog("%s %s%s, interface %s, address %s", link.link, link.mode, link.changed ? " (brought up here)" : " (was up)", link.ifname, link.ip);
     int lis[CAST_LISTENERS], at[CAST_LISTENERS];
     for (int k = 0; k < CAST_LISTENERS; k++) lis[k] = at[k] = -1;
@@ -958,6 +1087,10 @@ static int serve_net(void) {
         uint64_t seen = atomic_load(&g_sh->activity_us);
         if (seen > active) active = seen;
         sampler_poll();
+        if (bridge_reexec_due(atomic_load(&g_sh->enc_failed), kids_alive(0) + (g_sampler != 0), g_reexecs, BRIDGE_REEXEC_MAX)) {
+            rc = RC_REEXEC;
+            break;
+        }
         if (!kids_alive(0) && now_us() - active >= NET_IDLE_S * 1000000ull) {
             vlog("no PC for %d s: leaving", NET_IDLE_S);
             break;
@@ -1007,6 +1140,7 @@ static int serve_net(void) {
         g_sampler = 0;
     }
     stop_kids();
+    if (rc == RC_REEXEC) rc = reexec(link.changed);
     cast_config(&cfg);
     link_release(&cfg, &link);
     return rc;
@@ -1023,6 +1157,12 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
+    g_argv = argv;
+    const char *again = getenv(REEXEC_ENV);
+    if (again) {
+        if (sscanf(again, "%d %d", &g_reexecs, &g_reexec_link) != 2 || g_reexecs < 1) g_reexecs = BRIDGE_REEXEC_MAX;
+        unsetenv(REEXEC_ENV);
+    }
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;         /* no SA_RESTART: blocking calls return */
@@ -1033,7 +1173,7 @@ int main(int argc, char **argv) {
     int prev = take_over();
     if (stop) {
         /* the menu's "Stop Screen Cast and network" and tg screencast stop: a running bridge ends its streams and
-         * releases DJI's channels (take_over), then the link goes down, whoever brought it up */
+         * releases the encoder and DJI's channels (take_over), then the link goes down, whoever brought it up */
         fprintf(stderr, "[screencast] %s; taking the network down\n", prev > 0 ? "stopped the running Screen Cast bridge" : prev < 0 ? "the running Screen Cast bridge does not exit" : "no Screen Cast bridge was running");
         net_ask_down();
         return prev < 0 ? 1 : 0;
@@ -1045,12 +1185,15 @@ int main(int argc, char **argv) {
     const char *log = tmp_path("bridge.log");
     char prevlog[300];
     snprintf(prevlog, sizeof prevlog, "%s.1", log);
-    rename(log, prevlog);
-    g_log = fopen(log, "we");
+    if (!g_reexecs) rename(log, prevlog);
+    g_log = fopen(log, g_reexecs ? "ae" : "we");
 
     void *page = mmap(NULL, sizeof *g_sh, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (page != MAP_FAILED) g_sh = page;
+    atomic_store(&g_sh->ctl_fps, -1);
+    atomic_store(&g_sh->ctl_mbit, -1);
     g_start_us = now_us();
+    if (g_reexecs) vlog("started again (%d of %d)", g_reexecs, BRIDGE_REEXEC_MAX);
     if (!usb) g_net = net_wanted();
     pid_write(g_pidfile, sizeof g_pidfile, "bridge.pid");
     if (prev < 0) vlog("the earlier Screen Cast bridge does not exit");

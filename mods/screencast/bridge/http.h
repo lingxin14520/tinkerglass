@@ -8,8 +8,8 @@
  *                         first is an IDR frame. A page reads the codec from the first flags byte
  *   GET /ping             {"us": the bridge's CLOCK_MONOTONIC in microseconds}: the pts of /stream records is that clock in
  *                         milliseconds (when the picture reached the bridge), so a page can measure its latency
- *   GET /status           JSON about the bridge (status.h); /stream?source=liveview picks the video source
- *   POST /control         stop the bridge (control.h); the only POST, and only by POST
+ *   GET /status           JSON about the bridge (status.h); /stream?source=liveview|hevc picks the video source
+ *   POST /control         change the encoder or stop the bridge (control.h); the only POST, and only by POST
  */
 #ifndef TG_SCREENCAST_HTTP_H
 #define TG_SCREENCAST_HTTP_H

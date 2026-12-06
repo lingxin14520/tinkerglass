@@ -60,9 +60,15 @@ test("the drone source asks for NV12 and takes a size and a rate", () => {
   assert.deepEqual([...h], [0, 0, 0, 24, ...[..."HELO"].map((c) => c.charCodeAt(0)), ...u32(VERSION, 7, PIXFMT.NV12, 2, 10)]);
 });
 
-test("the liveview source asks for H.264 and leaves size and rate to the goggles", () => {
+test("the video source takes either codec (HEVC in the HELO; INFO says which) and leaves size and rate to the goggles", () => {
   const h = hello(7, { format: "h264" });
-  assert.deepEqual([...h], [0, 0, 0, 24, ...[..."HELO"].map((c) => c.charCodeAt(0)), ...u32(VERSION, 7, PIXFMT.H264, 0, 0)]);
+  assert.deepEqual([...h], [0, 0, 0, 24, ...[..."HELO"].map((c) => c.charCodeAt(0)), ...u32(VERSION, 7, PIXFMT.HEVC, 0, 0)]);
+});
+
+test("HEVC INFO and access units arrive like H.264 ones", () => {
+  const now = cat(rec("INFO", u32(VERSION, 3, 1920, 1080, 50, PIXFMT.HEVC)), frame(1, [0, 0, 0, 1, 0x40, 1, 0xc]));
+  const [i, f] = feed(new Reader(3), now, 7);
+  assert.ok(i.type === "info" && i.info.pixfmt === PIXFMT.HEVC && f.type === "frame" && f.seq === 1);
 });
 
 test("H.264 frames arrive whole, with their sequence, at any split", () => {

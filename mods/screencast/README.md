@@ -1,11 +1,13 @@
 # Screen Cast
 
-The drone's video on a PC, over USB or the network (Wi-Fi, through the Network mod), from one of two sources:
+The drone's video on a PC, over USB or the network (Wi-Fi, through the Network mod), from one of three sources:
 
 - **liveview** (default): the stream the goggles already encode for the phone app: the drone's
   video composited with the OSD, H.264 1920x1080, taken from DJI's media data service and
   forwarded unchanged. Nothing is captured or encoded by us. If it cannot start (other firmware,
   no frames within 4 s), the PC shows why.
+- **gui** (the mod setting `source`): the same composited picture before DJI's encoder, encoded by
+  us as HEVC on the goggles' hardware encoder (below, "Video source and encoder settings").
 - **drone**: the camera picture alone, without OSD, menus or picture-in-picture, as raw NV12
   frames (1440x1080 from the O3 and O4 air units; the size is whatever the decoder produces). The goggles
   decode the radio stream for the display; the bridge takes the decoded frames from that
@@ -43,11 +45,13 @@ INFO only after the first frame is in, so it carries the real size, and ends the
 `--source=liveview` takes neither: the stream has the size and rate the goggles encode it at,
 and `tg screencast` refuses `--scale` and `--fps` with it. It is a
 plain H.264 stream (High profile, IDR every 30 frames, SPS/PPS in front of every IDR), so any
-player takes it; the first frame the PC gets is an IDR frame. The PC sees no gap inside a GOP:
-when it reads too slowly the bridge drops what is queued and resumes at the next IDR frame
-(under a second) instead of sending broken pictures.
+player takes it; the first frame the PC gets is an IDR frame. With `source` `gui` the same option
+gets our HEVC stream instead (`tg screencast` and the panel decode both; `ffplay -f hevc` plays a
+recording). The PC sees no gap inside a GOP: when it reads too slowly the bridge drops what is
+queued and resumes at the next IDR frame (under a second) instead of sending broken pictures.
 
-The PC sends its choices in its HELO; the mod's settings (below) are for the network side.
+The PC sends its choices (format, scale, fps) in its HELO; the mod's settings (below) choose the source for
+HEVC viewers and the network side.
 
 ## Stream health
 
@@ -64,14 +68,86 @@ The logic is [web/health.ts](web/health.ts), tested in `test/health.test.ts`; `t
 runs a whole session against a recorded stream (`web/replay.ts`), which is also what the web
 app's `?demo=cast` plays (docs/dev.md).
 
-## Encoder settings
+## Video source and encoder settings
 
-None. The liveview's bitrate (20 Mbit/s cap), key-frame interval (30), frame rate and size are
-DJI's encoder's (VC8000E in `dji_media_server`), configured when its pipeline starts. The
-encoder component can change its bitrate and IDR period while running, but only its owner, inside
-`dji_media_server`, can ask it: no binder, DUML or property interface reaches it from another
-process, and changing the pipeline file is a write to `/system`. This mod offers no control for
-them rather than a fake one.
+`source` (mod setting, live; used from the next PC or HTTP session) chooses where the video comes from:
+
+| `source` | what | codec |
+|---|---|---|
+| `liveview` (default) | DJI's own liveview stream, forwarded as it is: the drone's video with the OSD. Its bitrate (20 Mbit/s cap), key-frame interval (30), frame rate and size are DJI's encoder's (VC8000E in `dji_media_server`); only its owner can change them, so this source has no control for them | H.264 |
+| `gui` | the composited picture (video and OSD, what DJI's encoder reads) from DJI's unencoded `zv900_liveview_lcdc_chn`, encoded by us on the goggles' hardware encoder: the bypass | HEVC |
+
+Our encoder makes HEVC (Main, 1 slice, no B frames, CBR). If it cannot start, the session forwards DJI's liveview
+stream instead and says so in `bridge.log`. `INFO` (TCP) and the flags byte of each `/stream` record (HTTP) name the
+codec. A PC client gets HEVC only when its `HELO` says it decodes it (see Wire format); an HTTP client picks the source with
+`/stream?source=`.
+`enc_mbit` (2 to 20, default 4) is our encoder's constant bitrate, `enc_fps` (5 to 60, default 50) its frame rate. The
+source sets the ceiling: the lcdc channel delivers 50 fps (measured: 49.5 to 50.0 fps at the viewer), so 60 gives 50;
+below that the MDC callback leaves frames out evenly (50 to 30 keeps 3 of 5) and the rate control is told the kept
+rate. Measured over `/stream` on Wi-Fi: 15, 24, 30 and 50 asked gave 15.0, 23.6, 29.8 and 49.8 fps at the viewer. The
+picture is always the source's size (1920x1080): the encoder's own size field below the input size crops the top left
+corner instead of scaling (measured with a test pattern and on the lcdc picture), and no scaler on the path takes the
+MDC frame without a CPU copy (40 ms per 1080p frame), so there is no resolution setting. Key frame every second.
+
+Why it is faster: DJI's chain from the GUI plane to the access unit is compositor, lcdc writeback, DJI's encoder and
+its sender queue, 140 ms in all. The lcdc frame reaches us about 15 ms after the GUI plane is drawn, so `gui` skips
+DJI's encoder and queue.
+
+How it works ([bridge/hevc_enc.c](bridge/hevc_enc.c)): the MDC receiver gets a `duss_frame_buffer`; that is also
+the input type of DJI's DUSS venc HAL (`libduml_hal.so`, `libduml_vcodec.so`, called in the order DJI's own encoders
+call it: `duss_hal_attach_dji_venc`, `device_open("/dev/venc0")`, `set_cfg`, `start`, `venc_set_ratectrl`,
+`venc_encfrm`), so the callback passes it on **without copying** (CPU reads of that memory run at about 75 MB/s, a
+1080p copy took 40 ms and capped the stream at 25 fps). The callback must not wait for the encoder (it holds a frame
+about 20 ms; a callback that waited made MDC queue frames and added about 150 ms): up to three frames are in the
+encoder at once. The HAL's stream callback copies the access unit into a queue of 4 for the sender. The HAL writes
+VPS/SPS/PPS once; the bridge puts them in front of every IDR frame, and drops NAL units of types 41 and up (the HAL adds
+one of type 51 per IDR frame; it is not HEVC). The struct offsets and the call sequence were learned by calling DJI's
+libraries on the goggles at run time and watching what they read and write; nothing of DJI's is in this repository.
+
+Key frames on demand: every session opens a fresh encoder, so its first access unit is an IDR frame (a join is instant).
+A later key frame (a viewer fell behind and the bridge dropped stale units) is made by stopping and restarting the
+encoder (`device_stop`, `set_cfg`, `device_start`; 2 to 5 ms each on hardware, at most once per 2 s: on a failing
+link it restarted every 0.35 s for minutes). The HAL's own "force IDR" (an IQ-debug request, `set_info` 0xe) was tried
+and rejected: it stalled the encoder.
+
+H.264 on the DUSS venc (the `avcenc` core) gave no output (0 frame IRQs) before and after the stock liveview was brought back
+(see docs/safety.md), and trying it stopped DJI's own liveview until `dji_media_server` was restarted; DJI's liveview encodes
+H.264 with a different core. So our encoder makes HEVC only, and H.264 viewers get DJI's stream. HEVC needs a phone or browser
+with an HEVC decoder (Chrome on Android, Safari 17+; a PC's `ffplay` is fine).
+
+### While the Album plays a recording
+
+DJI stops the liveview graph and the lcdc writeback source while a clip plays (the player draws through a path with no
+MDC sender), so `gui` has no frames until the player is left, and a recording cannot be streamed through it. The bridge
+keeps running: after 1 s without a frame it logs `hevc: source paused ... waiting` (the stream stays open and silent)
+and `hevc: source resumed` when frames return, 3 to 4.5 s after the player is left (DJI restarting its graph). Each MDC
+buffer handed to the encoder is retained until the HAL returns it: before that, the source stopping while frames were
+in the encoder crashed the HAL thread (SIGSEGV in `priv_hevc_callback_event_handler`, docs/safety.md).
+
+### When the encoder fails
+
+Measured 2026-12-05: in some bridge processes the DUSS HEVC library's rate control gave the first IDR frame QP 0 (slice
+QP delta -26; a healthy start is QP 33 to 37): 430 kB at 4 Mbit/s instead of 14 to 25 kB. The next frames then either
+crawled (1 to 2 fps, 380 kB each) or failed the library's own parameter check (`priv_confirm_para_cfg`: "aq_th3_val in
+[0,523776]", or the SAO rule), which calls `exit(-9998)` (exit status 242) or `exit(-9997)` on the encoder thread; exit's
+destructors can race DJI's binder thread into an abort ("pthread_mutex_lock called on a destroyed mutex", a tombstone).
+The state belonged to the bridge process (every forked session had it, a new bridge drew again, a separate test program
+was healthy) and followed the binary's layout, not its logic.
+
+Cause, found by measuring in that test program: `duss_hal_venc_encfrm` reads its encode request well past the 0x40
+bytes the bridge handed over (zeros up to about 0x1a0 keep the encoder healthy; nonzero bytes from 0x180 on break it).
+The rest was whatever the MDC thread's stack held at that spot (canaries, pointers), the same in every frame and session
+of one bridge process and different per build and start, hence the "draw". The request is now a zeroed 0x200-byte
+buffer (`REQ_SZ` in `bridge/hevc_enc.c`); 0 bad of 60 starts since (30 HTTP, 30 TCP: first IDR 13.9 kB, no new
+tombstones). The frame buffer's own members the HAL reads (`+0x7c`, `+0xbc`) were ruled out: always 0 from the MDC.
+
+The fallback stays as a safety net: a session process that dies with the encoder open, or an encoder judged bad over
+its first 2 s (a first key frame over 10 frames' worth of the bitrate, or fewer access units out than half the frames
+handed in; `enc_judge` in `bridge/status.c`), turns our encoder off for the bridge: `/status` says `fallback`
+`"enc_failed"` or `"enc_slow"`, and every viewer gets DJI's H.264 liveview. Once no session runs, the bridge executes
+itself again in place (same pid; at most twice per start) for a fresh draw, which clears the fallback; it executes the
+binary by its real path (not `/proc/self/exe`, which would rename the process `exe` and hide it from the menu toggle and
+`tg screencast stop`). Over USB the bridge is the session: a death ends it.
 
 ## How it works
 
@@ -112,7 +188,7 @@ When the bridge stops, a link that was already up is never taken down. A link it
 follows `leave_up`: `auto` (the default) leaves a joined network up and takes a hotspot down, `on`
 leaves it, `off` takes it down. The second menu entry, **Stop Screen Cast and network** (also
 `tg screencast stop`), runs `screencast_bridge stop`: a running bridge is asked to exit (it ends its
-streams and releases DJI's channels), then `network down` runs, whether or not Screen
+streams and releases the encoder and DJI's channels), then `network down` runs, whether or not Screen
 Cast brought the link up. It starts nothing. `tg stop` ends Screen Cast and the link too (tgd stops
 every app started from the menu, and the network mod's holder takes the link down on SIGTERM), but it
 also stops all mods and restarts DJI's UI (1 to 2 s of no picture in the goggles): not for use in flight.
@@ -142,7 +218,7 @@ app on the network can use the HTTP API (below).
   Over the network the bridge refuses `--scale=1` and `--scale=2` with "NV12 over the network
   needs --scale=4" (360x270, about 31 Mbit/s). The H.264 liveview (20 Mbit/s at most) is the default.
 - **Security**: the stream, the HTTP API and `POST /control` have no authentication or
-  encryption. Anyone on the network can watch or stop the bridge. Change the
+  encryption. Anyone on the network can watch, change the encoder or stop the bridge. Change the
   hotspot's default password, or use `join` on a network you trust.
 - **One stream at a time**, across every way of watching: a second HTTP client, or a PC running `tg screencast`
   while an HTTP client watches, is refused with "another PC is already casting: one at a time" (a lock in the run
@@ -156,26 +232,30 @@ app on the network can use the HTTP API (below).
 On the HTTP port (`http_port`, 47802) the bridge answers, to local-network addresses only
 (loopback, 10/8, 172.16/12, 192.168/16 and 169.254/16; anything else is dropped), with no password:
 
-- `GET /stream`: 200, no length, until either side closes: records of u32 length, u8 flags (bit 0 key, bit 1 HEVC;
-  the liveview is H.264), u32 pts in ms of the bridge's clock, one Annex-B access unit; the first is an IDR frame.
-  `?source=liveview` picks the source (an unknown id is a 400). The
+- `GET /stream`: 200, no length, until either side closes: records of u32 length, u8 flags (bit 0 key, bit 1 HEVC),
+  u32 pts in ms of the bridge's clock, one Annex-B access unit; the first is an IDR frame. `?source=liveview|hevc` picks
+  the source (an unknown id is a 400; a source that cannot start is served as the liveview, as the setting does). The
   bridge sends over a 48 KiB socket buffer and drops units older than 100 ms until the next key frame.
 - `GET /ping`: `{"us": the bridge's CLOCK_MONOTONIC}`, the clock of the `/stream` stamps, for latency measurement.
 - `GET /status` (no-store JSON, answered while another viewer holds the stream) is schema 1, additive only:
-  `schema`, `version`, `uptime_s`, `source`, `sources`, `codec` (`h264`), `width`, `height`, `fps`, `kbit_s` (the
-  last second at the bridge's socket), `drops`, `stale_drops`, `write_ms_max`,
+  `schema`, `version`, `uptime_s`, `source`, `sources`, `codec` (`h264`|`hevc`), `width`, `height`, `fps`, `kbit_s` (the
+  last second at the bridge's socket), `target_kbit_s` (our encoder's setting), `drops`, `stale_drops`, `write_ms_max`,
   `clients` (0 or 1), `busy` (a viewer or a PC holds the lock), `wifi` (the JSON `network signal` prints: `link`,
   `mode`, `band`, `channel`, `rssi_dbm`, `link_mbps`, `signal_error` and the band fields, sampled every 2 s while a
-  client polls `/status`; older than 6 s it reads null with `signal_error`), `control` (true: the bridge serves
-  `POST /control`). Numbers that are not known are `null`. In `join` the signal is the goggles' link to the router;
-  in `ap` it would be the viewing client's own link, but the goggles' driver reports no signal per station there, so
-  `rssi_dbm` is null with `signal_error` (mods/network/README.md).
+  client polls `/status`; older than 6 s it reads null with `signal_error`), `source_fps` (frames
+  the source delivered in the last second while our encoder streams), `enc_fps` and `enc_mbit` (our encoder's settings
+  in effect, `POST /control` included), `control` (true: the bridge serves `POST /control`), `fallback` (null, or why
+  our encoder is off: `enc_failed`, `enc_slow`; see "When the encoder fails"). Numbers that are not known are `null`. In
+  `ap` the signal is the viewing client's own link, in `join` the goggles' link to the router.
 - `POST /control` is the only POST the bridge takes, and `/control` takes nothing else (a prefetch or a link never
-  stops anything). `POST /control?stop=1&network=down` ends every stream and the bridge (the same path as SIGTERM:
-  listeners closed, session processes stopped, DJI's channels released), then takes the network mod's link down
-  whatever `leave_up` says and whoever brought it up. `stop=1` alone leaves the link to `leave_up`. Answer
-  `{"stopping":true,"network_down":…}` before it happens, so the client hears it while the link is still up; 400 with
-  the reason for anything else.
+  stops anything):
+  - `POST /control?fps=N&mbit=M` (each optional): replaces `enc_fps` and `enc_mbit` until the bridge stops (nothing is
+    saved). A running HEVC stream, HTTP or TCP, applies it before its next frame by restarting the encoder (a few
+    ms, a key frame); the next stream opens with it. Answer: `{"enc_fps":N,"enc_mbit":M}`, or 400 with the reason.
+  - `POST /control?stop=1&network=down`: ends every stream and the bridge (the same path as SIGTERM: listeners closed,
+    session processes stopped, encoder drained and closed, DJI's channels released), then takes the network mod's link
+    down whatever `leave_up` says and whoever brought it up. `stop=1` alone leaves the link to `leave_up`. Answer
+    `{"stopping":true,"network_down":…}` before it happens, so the client hears it while the link is still up.
 
 The code is `bridge/http.c`, `bridge/status.c` and `bridge/control.c` (`test/http.test.ts`, `test/status.test.ts`,
 `test/control.test.ts`). Set `http` to off to serve none of it on 47802.
@@ -184,8 +264,15 @@ The code is `bridge/http.c`, `bridge/status.c` and `bridge/control.c` (`test/htt
 
 In [bridge/bridge.h](bridge/bridge.h): length-prefixed records with a 4-byte tag. The PC sends
 `HELO` (version, a random nonce, its choices), `PING` and `QUIT`; the bridge answers `INFO`
-(echoing the nonce, the actual size and rate), then `FRAM` records (with the NV12 format, one frame: Y plane, then interleaved UV, `w*h*3/2` bytes; with the H264 format, `FRAM` is one Annex-B access unit of the liveview stream),
-`PONG`, `STAT` (once a second), and `DONE` with the
+(echoing the nonce, the actual size and rate, and the pixel format: 1 H264, 2 NV12, 3 HEVC), then
+`FRAM` records (with the NV12 format, one frame: Y plane, then interleaved UV, `w*h*3/2` bytes;
+with H264 or HEVC, `FRAM` is one Annex-B access unit, IDR frames with their parameter sets in
+front). A `HELO` with format 3 (HEVC) says the client decodes either codec and gets the video
+source the settings choose, so it reads the codec from `INFO`; format 0 or 1 (H264), which every
+client from before HEVC sends, always gets DJI's H.264 liveview (so the version stays 5). Before
+each `FRAM` the bridge sends `STMP` (sequence, then the bridge's clock when the picture reached
+it, when the encoder finished it and when the write began; readers that do not know the tag skip
+it), `PONG`, `STAT` (once a second), and `DONE` with the
 reason the session ended. Bytes an earlier session left in the endpoints are skipped on both
 sides: the bridge waits for a `HELO`, the PC for the `INFO` with its nonce
 ([web/wire.ts](web/wire.ts), tested in [test/wire.test.ts](test/wire.test.ts)).
