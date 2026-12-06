@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /* The browser side of Screen Cast over the network: a page (viewer.html, built in as viewer.c) and the liveview stream
- * as plain HTTP, so a phone's browser needs nothing installed. No authentication: the caller only lets the local
- * network in (net_peer_local).
+ * as plain HTTP, so a phone's browser needs nothing installed, and the same over TLS on a second port (tls.h), where
+ * a browser may use WebCodecs. No authentication: the caller only lets the local network in (net_peer_local).
  *
  *   GET /                 the page
  *   GET /stream           200, no length, until either side closes: records of
@@ -11,6 +11,10 @@
  *   GET /ping             {"us": the bridge's CLOCK_MONOTONIC in microseconds}: the pts of /stream records is that clock in
  *                         milliseconds (when the picture reached the bridge), so a page can measure its latency
  *   GET /status           JSON about the bridge (status.h); /stream?source=liveview|hevc picks the video source
+ *   GET /tls.json         {"https": port, "ca": sha256 of the CA certificate as hex}, {"https": 0} when TLS is off
+ *   GET /ca               how to make a phone trust this goggles' certificate authority (trust.html)
+ *   GET /ca.crt           the CA certificate (DER)
+ *   GET /ca.mobileconfig  the same as an Apple configuration profile
  *   POST /control         change the encoder or stop the bridge (control.h); the only POST, and only by POST
  */
 #ifndef TG_SCREENCAST_HTTP_H
@@ -25,7 +29,7 @@
 #define HTTP_AU_HEVC 2
 #define HTTP_SNDBUF_BYTES (48 * 1024)
 
-typedef enum { HTTP_BAD, HTTP_METHOD, HTTP_PAGE, HTTP_STREAM, HTTP_PING, HTTP_STATUS, HTTP_CONTROL, HTTP_NOT_FOUND } http_route_t;
+typedef enum { HTTP_BAD, HTTP_METHOD, HTTP_PAGE, HTTP_STREAM, HTTP_PING, HTTP_STATUS, HTTP_TLS_INFO, HTTP_CA_PAGE, HTTP_CA_CERT, HTTP_CA_PROFILE, HTTP_CONTROL, HTTP_NOT_FOUND } http_route_t;
 
 /* The bytes of a request read so far: 1 when its head is complete (the route in *r), 0 when more is needed, -1 when
  * it is too large. */
@@ -46,5 +50,7 @@ int http_admit(int *resync, int key, uint64_t age_us);
 
 extern const char viewer_html[];
 extern const size_t viewer_html_len;
+extern const char trust_html[];
+extern const size_t trust_html_len;
 
 #endif

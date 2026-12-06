@@ -77,8 +77,11 @@ A mod needs code inside the stock UI or a program (or both). Modules whose id st
   screen and the buttons while open, draws into a canvas, and gets keys by name. Preview its
   screens on the PC: build it with `-DTG_HOST` (see `device/core/settings/test`), run it with
   `TG_UI_KEYS=OK,DOWN,…` and `TG_UI_DUMP=/tmp/f-%02d.ppm`.
-- Other SDK libraries for `use`: `nanopb` (protobuf runtime) and `usbvideo` (the USB video
-  interface as a byte stream, one program at a time: `device/lib/usbvideo/tg_usbvideo.h`).
+- Other SDK libraries for `use`: `nanopb` (protobuf runtime), `usbvideo` (the USB video
+  interface as a byte stream, one program at a time: `device/lib/usbvideo/tg_usbvideo.h`) and
+  `bearssl` (TLS: `tg dev build` downloads the pinned BearSSL release named in
+  `device/lib/bearssl/bearssl.json`, checks its sha256 and compiles it, so nothing of it is in git; the
+  linker keeps what the program calls, about 64 KB for Screen Cast's TLS 1.2 server).
 - `data` slots appear as uploads in the app and land in `/data/vendor/tinkerglass/data/<id>/<file>`.
 - In the More menu the mods' entries come first, by `priority` (lower = higher up), and DJI's own entries (Wireless Streaming) after them.
 - Menu entries start `mods/<id>/bin/<run>` with fork/exec (no shell), in their own session,

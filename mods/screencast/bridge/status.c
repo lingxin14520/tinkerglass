@@ -116,12 +116,12 @@ size_t status_json(char *out, size_t cap, status_shared_t *sh, const status_view
     int bad = put(out, cap, &at,
         "{\"schema\":%d,\"version\":\"%s\",\"uptime_s\":%u,\"source\":\"%s\",\"sources\":[\"%s\",\"%s\"],"
         "\"codec\":\"%s\",\"width\":%s,\"height\":%s,\"fps\":%s,\"kbit_s\":%s,\"target_kbit_s\":%s,"
-        "\"drops\":%u,\"stale_drops\":%u,\"write_ms_max\":%u,\"clients\":%d,\"busy\":%s,\"wifi\":%s,"
+        "\"drops\":%u,\"stale_drops\":%u,\"write_ms_max\":%u,\"clients\":%d,\"busy\":%s,\"wifi\":%s,\"https\":%d,"
         "\"source_fps\":%s,\"enc_fps\":%d,\"enc_mbit\":%d,\"control\":%s,\"fallback\":%s}",
         STATUS_SCHEMA, v->version, v->uptime_s, status_source_id(source), SOURCES[0], SOURCES[1],
         source == SRC_LIVEVIEW ? "h264" : "hevc", w, h, fps, kbit, target, streaming ? atomic_load(&sh->drops) : 0u,
         streaming ? atomic_load(&sh->stale_drops) : 0u, streaming ? atomic_load(&sh->write_ms_max) : 0u,
-        v->clients, v->busy ? "true" : "false", wifi, sfps, v->enc_fps, v->enc_mbit,
+        v->clients, v->busy ? "true" : "false", wifi, v->https_port, sfps, v->enc_fps, v->enc_mbit,
         v->control ? "true" : "false", FALLBACK[atomic_load(&sh->enc_failed)]);
     return bad ? 0 : at;
 }

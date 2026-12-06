@@ -14,6 +14,8 @@ typedef struct {
     int discovery_port;
     int http;                   /* serve the page and the stream to browsers on http_port */
     int http_port;
+    int https;                  /* the same over TLS on https_port (tls.h) */
+    int https_port;
     leave_t leave;              /* what happens to a link this bridge brought up, when it stops */
     int source;                 /* SRC_* (status.h) */
     int enc_mbit;               /* our encoder's bitrate */
@@ -25,7 +27,7 @@ typedef struct {
 void cast_config(cast_cfg_t *c);
 
 /* the bridge's listeners */
-enum { CAST_STREAM, CAST_DISCOVERY, CAST_HTTP, CAST_LISTENERS };
+enum { CAST_STREAM, CAST_DISCOVERY, CAST_HTTP, CAST_HTTPS, CAST_LISTENERS };
 /* the port listener k should be open on by the settings; 0: closed */
 int cast_listen_port(const cast_cfg_t *c, int k);
 /* the value of key in key=value lines (the first wins): 1, or 0 when missing */

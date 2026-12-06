@@ -1,6 +1,6 @@
-// Builds bridge/viewer.c (the page the bridge serves) from bridge/viewer.html:
-//   node mods/screencast/tools/embed_viewer.ts        # rewrite it
-// test/viewer.test.ts fails while the .c file differs from this output.
+// Builds bridge/viewer.c and bridge/trust.c (the pages the bridge serves) from bridge/viewer.html and bridge/trust.html:
+//   node mods/screencast/tools/embed_viewer.ts        # rewrite them
+// test/viewer.test.ts fails while a .c file differs from this output.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,8 +23,10 @@ const size_t ${name}_html_len = sizeof ${name}_html - 1;
 export const sources = {
   html: join(BRIDGE, "viewer.html"),
   c: join(BRIDGE, "viewer.c"),
+  trust: { html: join(BRIDGE, "trust.html"), c: join(BRIDGE, "trust.c") },
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(sources.c, embed(readFileSync(sources.html, "utf8")));
+  writeFileSync(sources.trust.c, embed(readFileSync(sources.trust.html, "utf8"), "trust"));
 }

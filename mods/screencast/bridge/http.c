@@ -20,6 +20,10 @@ static const struct { const char *path; http_route_t route; } PATHS[] = {
     { "/stream", HTTP_STREAM },
     { "/ping", HTTP_PING },
     { "/status", HTTP_STATUS },
+    { "/tls.json", HTTP_TLS_INFO },
+    { "/ca", HTTP_CA_PAGE },
+    { "/ca.crt", HTTP_CA_CERT },
+    { "/ca.mobileconfig", HTTP_CA_PROFILE },
 };
 
 static http_route_t route(const char *req, size_t n) {

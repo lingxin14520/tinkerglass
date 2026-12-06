@@ -67,11 +67,11 @@ test("the mod's settings: enc_fps is read and clamped, defaults from the contrac
 
 test("the listeners follow the settings the bridge reads on each pass: a bool off closes its port, a new port moves it", () => {
   writeFileSync(join(TMP, "screencast.conf"), "");
-  assert.equal(run("listen"), "47800 47801 47802");
-  writeFileSync(join(TMP, "screencast.conf"), "http=0\ndiscovery=false\n");
-  assert.equal(run("listen"), "47800 0 0");
-  writeFileSync(join(TMP, "screencast.conf"), "port=5000\nhttp_port=99999\n");
-  assert.equal(run("listen"), "5000 47801 47802");
+  assert.equal(run("listen"), "47800 47801 47802 47803");
+  writeFileSync(join(TMP, "screencast.conf"), "http=0\ndiscovery=false\nhttps_port=8443\n");
+  assert.equal(run("listen"), "47800 0 0 8443");
+  writeFileSync(join(TMP, "screencast.conf"), "https=0\nport=5000\nhttp_port=99999\n");
+  assert.equal(run("listen"), "5000 47801 47802 0");
 });
 
 test("the frame rate: a 50 fps source thinned evenly to what was asked, never above the source", () => {

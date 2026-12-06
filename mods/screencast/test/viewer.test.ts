@@ -39,8 +39,9 @@ function record(au: Buffer, key: number, ptsMs: number): Buffer {
   return Buffer.concat([head, au]);
 }
 
-test("viewer.c is the page as tools/embed_viewer.ts builds it", () => {
+test("viewer.c and trust.c are the pages as tools/embed_viewer.ts builds them", () => {
   assert.equal(readFileSync(sources.c, "utf8"), embed(html), "run: node mods/screencast/tools/embed_viewer.ts");
+  assert.equal(readFileSync(sources.trust.c, "utf8"), embed(readFileSync(sources.trust.html, "utf8"), "trust"), "run: node mods/screencast/tools/embed_viewer.ts");
 });
 
 test("records are cut out of a stream that arrives in arbitrary pieces", () => {

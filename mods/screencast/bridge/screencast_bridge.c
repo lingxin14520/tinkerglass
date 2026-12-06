@@ -20,7 +20,9 @@
  * serves each connection in a process of its own, one stream at a time, until stopped or
  * NET_IDLE_S without a viewer; what happens to a link it brought up follows leave_up. The source
  * runs only while a viewer is there. The bridge leaves the display alone; it writes only its run
- * dir. Wire format: bridge.h; the browser side (a second TCP port): http.h.
+ * dir and, for the HTTPS viewer, its certificate authority in its data dir (tls_cert.h). Wire
+ * format: bridge.h; the browser viewer (a second TCP port, and the same over TLS on a third):
+ * http.h, tls.h.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -51,6 +53,7 @@
 #include "net_ask.h"
 #include "status.h"
 #include "tg_contract.h"
+#include "tls.h"
 
 #define FIRST_CLIENT_S TG_LIMIT_SCREENCAST_FIRST_CLIENT_S      /* a PC says HELO within this, else the interface goes back */
 #define TAKEOVER_S TG_LIMIT_SCREENCAST_TAKEOVER_S              /* an older Screen Cast bridge has this long to exit */
@@ -79,10 +82,14 @@ static int g_cfd = -1;                 /* the PC's byte stream */
 static int g_live_used;                /* DJI's client library ran in this process */
 static int g_net;
 static int g_helo_s = FIRST_CLIENT_S;
+static tls_server_t g_tls_server;      /* the HTTPS viewer's CA and certificate, once tls_start made them */
+static int g_tls_up;
+static int g_tls_port;
 static status_shared_t g_sh_local;
 static status_shared_t *g_sh = &g_sh_local;     /* a page shared with the session processes (status.h) */
 static uint64_t g_start_us;
 static pid_t g_sampler;
+static tls_conn_t *g_tls;              /* this browser connection's TLS, in its session process */
 static char **g_argv;
 static int g_reexecs;                  /* times this bridge was started again for a fresh encoder state */
 static int g_reexec_link;              /* the bridge before the re-execution brought the link up */
@@ -585,33 +592,72 @@ static void session(const char *refuse) {
 
 /* ---- the browser ---------------------------------------------------------------------------- */
 
+#define TLS_HANDSHAKE_MS 5000
+#define TLS_CLOSE_MS 500
+
 static int web_write(const void *data, size_t n) {
-    return write_all(data, n);
+    return g_tls ? tls_send(g_tls, data, n, SEND_STALL_MS) : write_all(data, n);
+}
+
+static int web_flush(void) {
+    return g_tls ? tls_flush(g_tls, SEND_STALL_MS) : 0;
 }
 
 /* Some bytes from the browser: how many, or <= 0 at the deadline, on exit and when the browser is gone. */
 static ssize_t web_read(void *buf, size_t cap, uint64_t deadline) {
     uint64_t t = now_us();
     if (t >= deadline || g_exit) return -1;
+    int ms = (int)((deadline - t) / 1000) + 1;
+    if (g_tls) return tls_recv(g_tls, buf, cap, ms);
     struct pollfd pf = { g_cfd, POLLIN, 0 };
-    if (poll(&pf, 1, (int)((deadline - t) / 1000) + 1) <= 0) return -1;
+    if (poll(&pf, 1, ms) <= 0) return -1;
     return recv(g_cfd, buf, cap, 0);
 }
 
 static int web_gone(void) {
     char in[256];
-    ssize_t got = recv(g_cfd, in, sizeof in, MSG_DONTWAIT);
-    return got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+    if (!g_tls) {
+        ssize_t got = recv(g_cfd, in, sizeof in, MSG_DONTWAIT);
+        return got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+    }
+    struct pollfd pf = { g_cfd, POLLIN, 0 };
+    return poll(&pf, 1, 0) > 0 && tls_recv(g_tls, in, sizeof in, TLS_CLOSE_MS) <= 0;
 }
 
 static int http_send(int code, const char *type, const char *extra, const char *body, size_t n) {
     char head[384];
     size_t hn = http_head(head, sizeof head, code, type, (long)n, extra);
-    return hn && web_write(head, hn) == 0 && (!n || web_write(body, n) == 0) ? 0 : -1;
+    return hn && web_write(head, hn) == 0 && (!n || web_write(body, n) == 0) && web_flush() == 0 ? 0 : -1;
 }
 
 static void http_text(int code, const char *text) {
     http_send(code, "text/plain; charset=utf-8", NULL, text, strlen(text));
+}
+
+static void http_tls_info(void) {
+    char body[128];
+    if (g_tls_up) {
+        char fp[TLS_FINGERPRINT_HEX];
+        tls_ca_fingerprint(&g_tls_server.ca, fp);
+        snprintf(body, sizeof body, "{\"https\":%d,\"ca\":\"%s\"}", g_tls_port, fp);
+    } else {
+        snprintf(body, sizeof body, "{\"https\":0}");
+    }
+    http_send(200, "application/json", NULL, body, strlen(body));
+}
+
+static void http_ca(http_route_t route) {
+    if (!g_tls_up) {
+        http_text(404, "HTTPS is off");
+    } else if (route == HTTP_CA_CERT) {
+        http_send(200, "application/x-x509-ca-cert", "Content-Disposition: attachment; filename=\"tinkerglass-ca.crt\"\r\n",
+                  (const char *)g_tls_server.ca.cert, g_tls_server.ca.cert_n);
+    } else {
+        char profile[4096];
+        size_t n = tls_ca_profile(&g_tls_server.ca, profile, sizeof profile);
+        if (n) http_send(200, "application/x-apple-aspen-config", "Content-Disposition: attachment; filename=\"tinkerglass-ca.mobileconfig\"\r\n", profile, n);
+        else http_text(503, "cannot make the profile");
+    }
 }
 
 /* GET /stream: the liveview's access units as they come (http.h); nothing is encoded here. */
@@ -636,7 +682,7 @@ static void stream_http(const char *req, size_t reqn) {
     }
     char head[256];
     size_t hn = http_head(head, sizeof head, 200, "application/octet-stream", -1, NULL);
-    int bad = !hn || web_write(head, hn) < 0;
+    int bad = !hn || web_write(head, hn) < 0 || web_flush() < 0;
     unsigned long sent = 0, skipped = 0;
     int resync = 0;
     const int enc = g_enc, hevc = g_pixfmt == SCREENCAST_PIXFMT_HEVC;
@@ -663,7 +709,7 @@ static void stream_http(const char *req, size_t reqn) {
         uint8_t unit[HTTP_AU_HEAD];
         http_au_head(unit, au.n, au.key, hevc, (uint32_t)(au.pts_us / 1000));
         uint64_t t0 = now_us();
-        bad = web_write(unit, sizeof unit) < 0 || web_write(au.data, au.n) < 0;
+        bad = web_write(unit, sizeof unit) < 0 || web_write(au.data, au.n) < 0 || web_flush() < 0;
         unsigned long ms = (unsigned long)((now_us() - t0) / 1000);
         if (ms > win.write_ms_max) win.write_ms_max = ms;
         win.bytes += au.n + HTTP_AU_HEAD;
@@ -699,6 +745,7 @@ static void http_status(void) {
         .uptime_s = (unsigned)((now - g_start_us) / 1000000ull),
         .busy = stream_busy(),
         .clients = pid > 0 && kill((pid_t)pid, 0) == 0,
+        .https_port = g_tls_up ? g_tls_port : 0,
         .idle_source = cfg.source,
         .idle_target_kbit_s = enc_wanted(&cfg).mbit * 1000,
         .enc_fps = enc_wanted(&cfg).fps,
@@ -769,6 +816,10 @@ static void http_session(void) {
         http_send(200, "application/json", NULL, body, strlen(body));
         break;
     }
+    case HTTP_TLS_INFO: http_tls_info(); break;
+    case HTTP_CA_PAGE: http_send(200, "text/html; charset=utf-8", NULL, trust_html, trust_html_len); break;
+    case HTTP_CA_CERT:
+    case HTTP_CA_PROFILE: http_ca(route); break;
     case HTTP_NOT_FOUND: http_text(404, "not found"); break;
     case HTTP_METHOD: http_text(405, "GET only (POST for /control)"); break;
     default: http_text(400, "bad request"); break;
@@ -965,15 +1016,52 @@ static void spawn_client(int fd, const int *lis, int web, const sigset_t *unbloc
         g_rx_n = 0;
         g_end[0] = 0;
         atomic_store(&g_stop, g_exit);
+        if (web == 2) {
+            char err[160];
+            g_tls = tls_accept(&g_tls_server, fd, TLS_HANDSHAKE_MS, &g_exit, err, sizeof err);
+            if (!g_tls) {
+                vlog("https: %s", err);
+                _exit(0);
+            }
+        }
         if (web) http_session();
         else session(busy ? "another PC is already casting: one at a time" : NULL);
+        if (g_tls) tls_close(g_tls, TLS_CLOSE_MS);
+        g_tls = NULL;
         close_stream();
         _exit(0);
     }
     close(fd);
     g_kid[slot] = pid;
     g_kid_busy[slot] = busy || web;
-    vlog("%s connected: session process %d%s", web ? "browser" : "PC", (int)pid, busy ? " (refused: busy)" : "");
+    vlog("%s connected: session process %d%s", web == 2 ? "https browser" : web ? "browser" : "PC", (int)pid, busy ? " (refused: busy)" : "");
+}
+
+static const char *data_dir(void) {
+    const char *d = getenv("TG_DATA_DIR");
+    return d && *d ? d : TG_PATH_DATA "/screencast";
+}
+
+/* once per bridge; 0 when the CA and certificate are ready */
+static int tls_start(const net_link_t *link) {
+    static int ready;
+    if (ready) return 0;
+    struct in_addr a;
+    char err[200], fp[TLS_FINGERPRINT_HEX];
+    if (inet_pton(AF_INET, link->ip, &a) != 1) {
+        vlog("no https viewer: %s is not an IPv4 address", link->ip);
+        return -1;
+    }
+    uint32_t ip = ntohl(a.s_addr);
+    int created = tls_server_open(&g_tls_server, data_dir(), &ip, 1, err, sizeof err);
+    if (created < 0) {
+        vlog("no https viewer: %s", err);
+        return -1;
+    }
+    tls_ca_fingerprint(&g_tls_server.ca, fp);
+    vlog("https: %s CA, SHA-256 %s, certificate for %s", created ? "new" : "saved", fp, link->ip);
+    ready = 1;
+    return 0;
 }
 
 /* A link this bridge brought up goes down with it unless the user wants it left: leave_up on, or auto for a joined
@@ -1032,11 +1120,11 @@ static int reexec(int link_changed) {
     return 0;
 }
 
-static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)", "browser viewer (TCP)" };
+static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)", "browser viewer (TCP)", "https viewer (TCP)" };
 
 /* The listeners on the ports the settings name now (they are live): opened, moved or closed; sessions already open
  * go on. at[k]: the port listener k was last set to. */
-static void relisten(int *lis, int *at) {
+static void relisten(int *lis, int *at, const net_link_t *link) {
     cast_cfg_t c;
     cast_config(&c);
     for (int k = 0; k < CAST_LISTENERS; k++) {
@@ -1045,8 +1133,14 @@ static void relisten(int *lis, int *at) {
         if (lis[k] >= 0) close(lis[k]);
         lis[k] = -1;
         at[k] = port;
-        char msg[200] = "off";
-        if (port) lis[k] = k == CAST_DISCOVERY ? net_discovery_open(port, msg, sizeof msg) : net_listen(port, msg, sizeof msg);
+        char msg[200];
+        snprintf(msg, sizeof msg, "%s", port ? "no certificate" : "off");
+        if (port && (k != CAST_HTTPS || tls_start(link) == 0))
+            lis[k] = k == CAST_DISCOVERY ? net_discovery_open(port, msg, sizeof msg) : net_listen(port, msg, sizeof msg);
+        if (k == CAST_HTTPS) {
+            g_tls_up = lis[k] >= 0;
+            g_tls_port = port;
+        }
         if (lis[k] >= 0) vlog("%s on port %d", LISTENER[k], port);
         else vlog("%s: %s", LISTENER[k], msg);
     }
@@ -1065,7 +1159,7 @@ static int serve_net(void) {
     vlog("%s %s%s, interface %s, address %s", link.link, link.mode, link.changed ? " (brought up here)" : " (was up)", link.ifname, link.ip);
     int lis[CAST_LISTENERS], at[CAST_LISTENERS];
     for (int k = 0; k < CAST_LISTENERS; k++) lis[k] = at[k] = -1;
-    relisten(lis, at);
+    relisten(lis, at, &link);
     if (lis[CAST_STREAM] < 0) {
         cast_config(&cfg);
         link_release(&cfg, &link);
@@ -1099,7 +1193,7 @@ static int serve_net(void) {
             vlog("no PC for %d s: leaving", NET_IDLE_S);
             break;
         }
-        relisten(lis, at);
+        relisten(lis, at, &link);
         struct pollfd pf[CAST_LISTENERS];
         for (int k = 0; k < CAST_LISTENERS; k++) pf[k] = (struct pollfd){ lis[k], POLLIN, 0 };
         struct timespec ts = { 1, 0 };
@@ -1112,6 +1206,7 @@ static int serve_net(void) {
                 vlog("the %s stopped: its socket failed", LISTENER[k]);
                 close(lis[k]);
                 lis[k] = -1;
+                if (k == CAST_HTTPS) g_tls_up = 0;
                 continue;
             }
             if (k == CAST_DISCOVERY) {
@@ -1124,7 +1219,7 @@ static int serve_net(void) {
                 vlog("%s connection from outside the local networks: dropped", LISTENER[k]);
                 close(fd);
             } else if (fd >= 0) {
-                spawn_client(fd, lis, k == CAST_HTTP, &unblocked);
+                spawn_client(fd, lis, k == CAST_STREAM ? 0 : k - CAST_HTTP + 1, &unblocked);
                 if (k == CAST_STREAM) active = now_us();
             } else if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED && errno != EPROTO) {
                 vlog("%s accept: %s", LISTENER[k], strerror(errno));

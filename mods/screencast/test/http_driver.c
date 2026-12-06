@@ -39,11 +39,16 @@ int main(void) {
     CHECK(route("POST /controls HTTP/1.1\r\n\r\n") == HTTP_METHOD);
     CHECK(route("POST http://x/control HTTP/1.1\r\n\r\n") == HTTP_BAD);
     CHECK(route("PUT /control HTTP/1.1\r\n\r\n") == HTTP_METHOD);
-    CHECK(route("GET /tls.json HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
+    CHECK(route("GET /tls.json HTTP/1.1\r\n\r\n") == HTTP_TLS_INFO);
     CHECK(route("GET /ping?x=1 HTTP/1.1\r\n\r\n") == HTTP_PING);
     CHECK(route("GET /status HTTP/1.1\r\n\r\n") == HTTP_STATUS);
     CHECK(route("GET /status?x=1 HTTP/1.1\r\n\r\n") == HTTP_STATUS);
     CHECK(route("GET /statuses HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
+    CHECK(route("GET /ca HTTP/1.1\r\n\r\n") == HTTP_CA_PAGE);
+    CHECK(route("GET /ca.crt HTTP/1.1\r\n\r\n") == HTTP_CA_CERT);
+    CHECK(route("GET /ca.mobileconfig?v=2 HTTP/1.1\r\n\r\n") == HTTP_CA_PROFILE);
+    CHECK(route("GET /ca.pem HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
+    CHECK(route("GET /tls HTTP/1.1\r\n\r\n") == HTTP_NOT_FOUND);
     CHECK(route("GET http://x/ HTTP/1.1\r\n\r\n") == HTTP_BAD);
     CHECK(route("GET /") == -100);
     CHECK(route("GET /stream HTTP/1.1\r\nHost: x\r\n") == -100);
@@ -52,7 +57,7 @@ int main(void) {
     memset(big, 'a', sizeof big - 1);
     big[sizeof big - 1] = 0;
     CHECK(route(big) == -200);
-    puts("routes: page, stream, status, control (POST only), 404, 405, 400, incomplete, too large");
+    puts("routes: page, stream, status, TLS info, CA downloads, control (POST only), 404, 405, 400, incomplete, too large");
 
     char v[24];
     const char *r1 = "GET /stream?source=hevc-2 HTTP/1.1\r\nHost: x\r\n\r\n";
@@ -110,6 +115,8 @@ int main(void) {
 
     CHECK(viewer_html_len == strlen(viewer_html) && viewer_html_len > 1000);
     CHECK(!strncmp(viewer_html, "<!doctype html>", 15) && strstr(viewer_html, "/stream"));
+    CHECK(trust_html_len == strlen(trust_html) && trust_html_len > 1000);
+    CHECK(!strncmp(trust_html, "<!doctype html>", 15) && strstr(trust_html, "/tls.json") && strstr(trust_html, "/ca.crt") && strstr(trust_html, "/ca.mobileconfig"));
     puts("pages built in");
 
     CHECK(net_addr_local(ip("127.0.0.1")) && net_addr_local(ip("10.1.2.3")) && net_addr_local(ip("192.168.4.50")));

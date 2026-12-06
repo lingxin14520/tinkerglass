@@ -4,7 +4,7 @@
   "name": "Screen Cast",
   "version": "0.5.0",
   "summary": "Watch the drone's video on a PC or a phone over USB or the network.",
-  "description": "Sends the goggles' own H.264 liveview stream (drone video and OSD), its composited picture encoded as HEVC on the goggles' hardware encoder, or the drone's camera picture as raw NV12 frames without OSD, to a PC, to watch or record it: over the tinkerglass USB video interface, or over the network when the Network mod's mode is a Wi-Fi hotspot or join (Screen Cast asks the Network mod to bring it up). Over the network a phone's browser can watch too, on the goggles' address (port 47802). It reads the streams from DJI's media data service as a receiver, and never writes to DJI's files. Start it with tg screencast or from this panel; the menu entry starts it and, started again, stops it; the second entry stops it and takes the network down. It shares the USB video interface with PC Display: one of them at a time.",
+  "description": "Sends the goggles' own H.264 liveview stream (drone video and OSD), its composited picture encoded as HEVC on the goggles' hardware encoder, or the drone's camera picture as raw NV12 frames without OSD, to a PC, to watch or record it: over the tinkerglass USB video interface, or over the network when the Network mod's mode is a Wi-Fi hotspot or join (Screen Cast asks the Network mod to bring it up). Over the network a phone's browser can watch too, on the goggles' address (port 47802, and over HTTPS on port 47803, where Chrome decodes with the phone's hardware once the phone trusts the goggles' own certificate authority, installed from the page /ca). It reads the streams from DJI's media data service as a receiver, and never writes to DJI's files. Start it with tg screencast or from this panel; the menu entry starts it and, started again, stops it; the second entry stops it and takes the network down. It shares the USB video interface with PC Display: one of them at a time.",
   "authors": ["rodrigoniebla-cyber"],
   "license": "AGPL-3.0-or-later",
   "links": {
@@ -14,12 +14,12 @@
   "requires": ["network"],
   "default": false,
   "experimental": true,
-  "capabilities": ["subscribes to DJI's liveview, composited-picture (lcdc) and wireless-decoder media data channels while a viewer watches (H.264, HEVC and drone sources)", "the hardware HEVC encoder, through DJI's own encoder library, while a viewer watches the gui source", "the USB video interface (one program at a time)", "asks the Network mod to bring its link up when its mode is not off, and down again when Screen Cast stops if it brought it up (unless Leave the network up says otherwise)", "a TCP port, a UDP discovery port and an HTTP port (the browser viewer and POST /control, no password, local network addresses only) on the goggles' network address"],
+  "capabilities": ["subscribes to DJI's liveview, composited-picture (lcdc) and wireless-decoder media data channels while a viewer watches (H.264, HEVC and drone sources)", "the hardware HEVC encoder, through DJI's own encoder library, while a viewer watches the gui source", "the USB video interface (one program at a time)", "asks the Network mod to bring its link up when its mode is not off, and down again when Screen Cast stops if it brought it up (unless Leave the network up says otherwise)", "a TCP port, a UDP discovery port, an HTTP port and an HTTPS port (the browser viewer and POST /control, no password, local network addresses only) on the goggles' network address", "a certificate authority of its own, whose private key it keeps in this mod's data folder (it signs the HTTPS certificate; a phone trusts it only if its user installs it)"],
   "build": {
     "bins": {
       "screencast_bridge": {
-        "src": ["bridge/screencast_bridge.c", "bridge/http.c", "bridge/viewer.c", "bridge/liveview.c", "bridge/drone.c", "bridge/hevc_enc.c", "bridge/status.c", "bridge/mdc.c", "bridge/net.c", "bridge/net_ask.c", "bridge/cast_config.c", "bridge/control.c"],
-        "use": ["usbvideo"],
+        "src": ["bridge/screencast_bridge.c", "bridge/http.c", "bridge/viewer.c", "bridge/trust.c", "bridge/tls.c", "bridge/tls_cert.c", "bridge/liveview.c", "bridge/drone.c", "bridge/hevc_enc.c", "bridge/status.c", "bridge/mdc.c", "bridge/net.c", "bridge/net_ask.c", "bridge/cast_config.c", "bridge/control.c"],
+        "use": ["usbvideo", "bearssl"],
         "libs": ["dl", "m"]
       }
     }
@@ -40,7 +40,9 @@
     "enc_mbit": { "type": "int", "label": "Encoder bitrate", "default": 4, "min": 2, "max": 20, "step": 1, "live": true, "help": "Our encoder only (source gui): Mbit/s, constant rate. DJI's stream keeps its own bitrate." },
     "enc_fps": { "type": "int", "label": "Encoder frame rate", "default": 50, "min": 5, "max": 60, "step": 1, "live": true, "help": "Our encoder only (source gui): frames a second. The composited picture comes at 50 fps, so more than that gives the source's rate. POST /control may change it for one run of the bridge." },
     "http": { "type": "bool", "label": "Browser viewer", "default": true, "live": true, "help": "Serves a page with the liveview to browsers (a phone's) on the network, with no password, to addresses on a local network only." },
-    "http_port": { "type": "string", "label": "Viewer port", "default": "47802", "live": true, "help": "TCP port of the browser viewer, 1 to 65535." }
+    "http_port": { "type": "string", "label": "Viewer port", "default": "47802", "live": true, "help": "TCP port of the browser viewer, 1 to 65535." },
+    "https": { "type": "bool", "label": "Browser viewer over HTTPS", "default": true, "live": true, "help": "The same viewer on its own port with TLS, signed by a certificate authority the goggles make for themselves (open /ca on the viewer port to install it on a phone). Chrome and Edge decode with the phone's hardware only on an HTTPS page. Needs a private network address." },
+    "https_port": { "type": "string", "label": "HTTPS port", "default": "47803", "live": true, "help": "TCP port of the HTTPS viewer, 1 to 65535." }
   },
   "web": { "panel": "web/Panel.svelte" }
 }

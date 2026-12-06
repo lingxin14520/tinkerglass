@@ -49,6 +49,7 @@ typedef struct {
     unsigned uptime_s;
     int busy;
     int clients;
+    int https_port;
     int idle_source;
     int idle_target_kbit_s;
     int enc_fps, enc_mbit;  /* our encoder's settings in effect (control_effective) */

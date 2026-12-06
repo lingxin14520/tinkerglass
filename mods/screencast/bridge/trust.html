@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tinkerglass: trust the goggles</title>
+<style>
+body{margin:0;padding:16px;background:#111;color:#ddd;font:16px/1.45 system-ui,sans-serif;max-width:44em}
+h1{font-size:1.3em}
+h2{font-size:1.05em;margin:1.4em 0 .3em}
+a{color:#8ab4f8}
+code{word-break:break-word;color:#fff}
+.off{color:#f6a}
+</style>
+</head>
+<body>
+<h1>HTTPS for the goggles' viewer</h1>
+<p id="state">checking</p>
+<p>Chrome and Edge decode the video with the phone's own hardware (WebCodecs) only on an HTTPS page. The goggles keep a certificate authority of their own and sign a certificate for the address they have now; trust that authority once and every later address works. It is limited to private network addresses. Without it you can still continue past the browser's warning, which comes back whenever the goggles restart the viewer.</p>
+<h2>iPhone and iPad</h2>
+<ol>
+<li><a href="/ca.mobileconfig">Download the profile</a> and tap Allow.</li>
+<li>Settings, General, VPN &amp; Device Management, the downloaded profile, Install.</li>
+<li>Settings, General, About, Certificate Trust Settings: switch on full trust for "tinkerglass goggles CA".</li>
+</ol>
+<h2>Android</h2>
+<ol>
+<li><a href="/ca.crt">Download the certificate</a>.</li>
+<li>Settings, Security (or Security &amp; privacy), Encryption &amp; credentials, Install a certificate, CA certificate, then choose the file.</li>
+</ol>
+<p>SHA-256 of the certificate: <code id="fp">-</code></p>
+<p><a id="go" href="/">Open the viewer</a></p>
+<script>
+"use strict";
+(async () => {
+  const state = document.getElementById("state");
+  try {
+    const info = await (await fetch("/tls.json", { cache: "no-store" })).json();
+    if (!info.https) {
+      state.textContent = "HTTPS is off on these goggles (Screen Cast setting Browser viewer over HTTPS).";
+      state.className = "off";
+      return;
+    }
+    document.getElementById("fp").textContent = info.ca.toUpperCase().replace(/(..)(?!$)/g, "$1 ");
+    document.getElementById("go").href = `https://${location.hostname}:${info.https}/`;
+    state.textContent = location.protocol === "https:" ? "This page came over HTTPS." : `HTTPS is on, port ${info.https}.`;
+  } catch (e) {
+    state.textContent = String(e && e.message || e);
+    state.className = "off";
+  }
+})();
+</script>
+</body>
+</html>

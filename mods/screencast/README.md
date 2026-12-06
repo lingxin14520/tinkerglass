@@ -217,9 +217,9 @@ browser on the network watches the bridge's own page (below).
 - **Raw NV12 is limited**: 720x540 at 30 fps is about 125 Mbit/s, which Wi-Fi 4 does not carry.
   Over the network the bridge refuses `--scale=1` and `--scale=2` with "NV12 over the network
   needs --scale=4" (360x270, about 31 Mbit/s). The H.264 liveview (20 Mbit/s at most) is the default.
-- **Security**: the stream, the browser viewer and `POST /control` have no authentication or
-  encryption. Anyone on the network can watch, change the encoder or stop the bridge. Change the
-  hotspot's default password, or use `join` on a network you trust.
+- **Security**: the stream, the browser viewer and `POST /control` have no authentication; only
+  HTTPS (below) is encrypted. Anyone on the network can watch, change the encoder or stop the
+  bridge. Change the hotspot's default password, or use `join` on a network you trust.
 - **One stream at a time**, across every way of watching: a second browser, or a PC running `tg screencast`
   while a browser watches, is refused with "another PC is already casting: one at a time" (a lock in the run
   directory). Each connection, `/status` and `/ping` included, is a process of its own; at most 4 run at once.
@@ -229,7 +229,7 @@ browser on the network watches the bridge's own page (below).
 
 ### The control API
 
-On the viewer port (`http_port`, 47802) the bridge answers, to local-network addresses only
+On the viewer ports (`http_port` 47802 and `https_port` 47803) the bridge answers, to local-network addresses only
 (loopback, 10/8, 172.16/12, 192.168/16 and 169.254/16; anything else is dropped), with no password:
 
 - `GET /stream`: 200, no length, until either side closes: records of u32 length, u8 flags (bit 0 key, bit 1 HEVC),
@@ -242,7 +242,7 @@ On the viewer port (`http_port`, 47802) the bridge answers, to local-network add
   last second at the bridge's socket), `target_kbit_s` (our encoder's setting), `drops`, `stale_drops`, `write_ms_max`,
   `clients` (0 or 1), `busy` (a viewer or a PC holds the lock), `wifi` (the JSON `network signal` prints: `link`,
   `mode`, `band`, `channel`, `rssi_dbm`, `link_mbps`, `signal_error` and the band fields, sampled every 2 s while a
-  client polls `/status`; older than 6 s it reads null with `signal_error`), `source_fps` (frames
+  client polls `/status`; older than 6 s it reads null with `signal_error`), `https` (port or 0), `source_fps` (frames
   the source delivered in the last second while our encoder streams), `enc_fps` and `enc_mbit` (our encoder's settings
   in effect, `POST /control` included), `control` (true: the bridge serves `POST /control`), `fallback` (null, or why
   our encoder is off: `enc_failed`, `enc_slow`; see "When the encoder fails"). Numbers that are not known are `null`. In
@@ -267,8 +267,8 @@ hotspot, or `http://<goggles address>:47802/` on the home network. It plays the 
 `gui`) with no app and no password ([bridge/viewer.html](bridge/viewer.html)). Where the browser has WebCodecs, the page
 decodes the units directly and draws them on a canvas; otherwise it remuxes them to fragmented MP4 and plays them with
 Media Source Extensions, which a plain `http://` page may use. Chrome and Edge give a page WebCodecs only in a secure
-context, so on a phone they play through Media Source here; the page tests for `VideoDecoder` and `EncodedVideoChunk`,
-not for the scheme. The corner names the path in use: `codecs` or `mse`. Media Source works in Chrome and Edge, and in Safari from
+context, so on a phone that means HTTPS (below); the page tests for `VideoDecoder` and `EncodedVideoChunk`, not for the
+scheme. The corner names the path in use: `codecs` or `mse`. Media Source works in Chrome and Edge, and in Safari from
 iOS 17.1 (ManagedMediaSource); a browser without either says so. Latency control: the Media Source player holds the
 playhead within about 0.04 s of the newest picture (playback rate up to 1.25 above that, a seek above 0.2 s) and keeps
 at most 10 queued units, the WebCodecs player at most 3 in the decoder; both drop to the next key frame when behind. It
@@ -291,6 +291,29 @@ activity for the bridge's 30 minute idle timer, a page load and an open `/stream
 `bridge/viewer.c` is `viewer.html` built in; after editing the page run `node mods/screencast/tools/embed_viewer.ts`
 (a test fails while they differ). Host tests: `test/viewer.test.ts` (the page's logic in node, and its remux checked
 by ffmpeg decoding every frame).
+
+### HTTPS: WebCodecs on a phone
+
+Chrome and Edge give a page `VideoDecoder` only in a secure context, which `http://<address>` is not, so over plain HTTP
+the page remuxes to MP4. With `https` on (the default) the bridge serves the same page, stream and API on TCP
+`https_port` (47803): TLS 1.2 only, `ECDHE-ECDSA-AES128-GCM-SHA256` on P-256, with [BearSSL](https://bearssl.org) 0.6
+(MIT; `tg dev build` downloads the pinned release, checks its sha256 and compiles it, `device/lib/bearssl`; about 64 KB
+of the bridge). The page feature-detects `VideoDecoder` and `EncodedVideoChunk` instead of testing the scheme, so a
+Safari that has them on plain HTTP uses them too; where a browser lacks them over plain HTTP it shows a "Lower latency:
+HTTPS" link, and a WebCodecs decoder that fails before its first picture hands over to the Media Source player.
+
+The goggles keep a certificate authority of their own in the mod's data folder (`ca.key`, mode 0600, and `ca.crt`).
+It is made on the first HTTPS start (10 years) and replaced when under 400 days remain or the key does not fit the
+certificate. Its name constraints allow only private network addresses (127/8, 10/8, 172.16/12, 192.168/16,
+169.254/16), so a phone that trusts it can be impersonated only inside those networks. At every start the bridge signs a
+certificate for the link's current address (397 days; the clock is never taken before the build date) and keeps it in
+RAM. Without trusting the authority a browser shows its certificate warning, which you may continue past; the page then
+has WebCodecs, and the warning returns whenever the viewer restarts. To trust the authority open `/ca` on either port:
+`/ca.crt` (Android: Settings, Security, Encryption and credentials, Install a certificate, CA certificate), and
+`/ca.mobileconfig` (iPhone: Allow, install the profile, then Settings, General, About, Certificate Trust Settings).
+`/tls.json` is `{"https": 47803, "ca": "<sha256 of ca.crt>"}`, `{"https": 0}` when HTTPS is off or the address is not
+private. Set `https` to off to serve no HTTPS port and make no authority. `bridge/trust.c` is `trust.html` built in
+(`tools/embed_viewer.ts`). Host tests: `test/tls.test.ts` (node's TLS client and openssl against the C code).
 
 ## Wire format
 

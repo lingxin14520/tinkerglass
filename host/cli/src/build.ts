@@ -10,6 +10,7 @@ import { dirName, isCore, modRoot, preloadPath, validateManifest, type BuildUnit
 import device from "../../../contract/device.json" with { type: "json" };
 import { gen } from "./gen.ts";
 import { protoStatus } from "./genproto.ts";
+import { ensureBearssl, type Bearssl } from "./bearssl.ts";
 
 const API = 28;
 const ALLOWED_NEEDED = new Set(["libc.so", "libdl.so", "libm.so", "liblog.so"]);
@@ -67,7 +68,7 @@ function toolchain(ndk: string) {
   const bin = join(ndk, "toolchains/llvm/prebuilt", host, "bin");
   const exe = process.platform === "win32" ? ".exe" : "";
   return { cc: join(bin, `clang${exe}`), target: `--target=aarch64-linux-android${API}`,
-    strip: join(bin, `llvm-strip${exe}`), readelf: join(bin, `llvm-readelf${exe}`) };
+    ar: join(bin, `llvm-ar${exe}`), strip: join(bin, `llvm-strip${exe}`), readelf: join(bin, `llvm-readelf${exe}`) };
 }
 
 function run(cmd: string, args: string[]) {
@@ -191,6 +192,7 @@ export async function build(
     files.set(rel, { local: join(stage, rel), mode: "0644", label: "file" });
   }
   const runtimeFiles = [...files.keys()];
+  let bearssl: Bearssl | null = null;
   /* SDK libraries a program or library can "use" */
   const withLibs = (unit: BuildUnit, srcs: string[], dir: string): [string[], Partial<BuildUnit>] => {
     const cflags = [...(unit.cflags ?? []), ...(unit.include ?? []).flatMap((d) => ["-I", join(dir, d)])];
@@ -212,11 +214,18 @@ export async function build(
       all.push(join(uv, "usbvideo.c"));
       cflags.push("-I", uv);
     }
+    if (unit.use?.includes("bearssl") && bearssl) {   // TLS (device/lib/bearssl: the pinned release, built by bearssl.ts)
+      all.push(bearssl.archive);
+      for (const d of bearssl.include) cflags.push("-I", d);
+    }
     return [all, { ...unit, cflags, libs }];
   };
 
   // core modules and mods
   const mods = modsForBuild(discoverMods(root), opts);
+  const units = (m: Manifest) => [m.build?.preload, ...Object.values(m.build?.bins ?? {})];
+  if (mods.some(({ manifest }) => units(manifest).some((u) => u?.use?.includes("bearssl"))))
+    bearssl = await ensureBearssl(join(out, "cache"), { cc: tc.cc, ar: tc.ar, args: [tc.target] }, log);
   const modFiles = new Map<string, string[]>();
   for (const { dir, manifest: m } of mods) {
     log(m.id);

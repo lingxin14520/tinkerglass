@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
         v.control = 1;
         v.clients = 1;
         v.busy = 1;
+        v.https_port = 47803;
         status_wifi_store(&sh, "{\"link\":\"wifi\",\"mode\":\"ap\",\"band\":\"2.4\",\"channel\":6,\"rssi_dbm\":-52,\"link_mbps\":72,\"signal_error\":null}\n", 99000000ull);
     } else if (!strcmp(mode, "stale")) {
         status_wifi_store(&sh, "{\"mode\":\"join\",\"rssi_dbm\":-40}", 90000000ull);

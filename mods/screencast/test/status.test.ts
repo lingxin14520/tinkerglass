@@ -35,7 +35,7 @@ function checkStatus(s: any) {
     assert.ok(k in s, k);
     if (s[k] !== null) assert.equal(Number.isFinite(s[k]), true, k);
   }
-  for (const k of ["drops", "stale_drops", "write_ms_max", "clients"]) assert.equal(Number.isInteger(s[k]) && s[k] >= 0, true, k);
+  for (const k of ["drops", "stale_drops", "write_ms_max", "clients", "https"]) assert.equal(Number.isInteger(s[k]) && s[k] >= 0, true, k);
   assert.ok(s.clients === 0 || s.clients === 1);
   assert.equal(typeof s.busy, "boolean");
   assert.deepEqual(Object.keys(s.wifi), WIFI_KEYS);
@@ -48,7 +48,7 @@ function checkStatus(s: any) {
 test("/status: an idle bridge answers with the whole schema, nulls where nothing is known, and no recent link reading", () => {
   const { status, ids } = ask("idle");
   checkStatus(status);
-  assert.deepEqual([status.schema, status.source, status.codec, status.clients, status.busy], [1, "liveview", "h264", 0, false]);
+  assert.deepEqual([status.schema, status.source, status.codec, status.clients, status.busy, status.https], [1, "liveview", "h264", 0, false, 0]);
   assert.deepEqual([status.width, status.fps, status.kbit_s, status.target_kbit_s, status.source_fps, status.control], [null, null, null, null, null, false]);
   assert.deepEqual([status.wifi.rssi_dbm, status.wifi.signal_error], [null, "no recent reading"]);
   assert.equal(ids, "0 1 -1");
@@ -59,7 +59,7 @@ test("/status: a streaming bridge reports its source, rates, drops and the wifi 
   checkStatus(status);
   assert.deepEqual([status.source, status.codec, status.width, status.height, status.fps, status.kbit_s, status.target_kbit_s],
     ["hevc", "hevc", 1920, 1080, 50, 8120, 8000]);
-  assert.deepEqual([status.drops, status.stale_drops, status.write_ms_max, status.clients, status.busy], [3, 2, 9, 1, true]);
+  assert.deepEqual([status.drops, status.stale_drops, status.write_ms_max, status.clients, status.busy, status.https], [3, 2, 9, 1, true, 47803]);
   assert.deepEqual([status.wifi.link, status.wifi.mode, status.wifi.band, status.wifi.channel, status.wifi.rssi_dbm, status.wifi.link_mbps], ["wifi", "ap", "2.4", 6, -52, 72]);
   assert.equal(status.uptime_s, 812);
   assert.deepEqual([status.source_fps, status.enc_fps, status.enc_mbit, status.control], [50, 30, 8, true]);
