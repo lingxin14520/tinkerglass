@@ -23,7 +23,5 @@ int net_wanted(void);
  * (it undoes what it started) and -1 comes back. */
 int net_ask_up(const volatile sig_atomic_t *stop, net_link_t *link, char *err, size_t n);
 void net_ask_down(void);
-/* the value of key in key=value lines (the first wins): 1, or 0 when missing */
-int conf_value(const char *text, const char *key, char *out, size_t n);
 
 #endif

@@ -543,6 +543,17 @@ register("screencast", {
   },
 });
 
+register("screencast stop", {
+  summary: "stop Screen Cast on the goggles as the menu's \"Stop Screen Cast and network\" does: every stream ends, DJI's video channels are released, then the network mod's link goes down (the mods keep running; tg stop stops them all)",
+  usage: "tg screencast stop",
+  run: async (a, out) => {
+    // the second menu entry of mods/screencast/mod.json runs `screencast_bridge stop`
+    await launchApp(await connectDevice(serial(a)), "screencast.1");
+    out("asked Screen Cast to stop and take the network down", { ok: true });
+    return 0;
+  },
+});
+
 register("network", {
   summary: "show or change the network mod's settings (off; ap: the goggles' own Wi-Fi hotspot; join: they join your Wi-Fi network), checked as the goggles' network program checks them, saved like tg config; the password shows only with --show-psk. More → Network on the goggles turns it on and off",
   usage: NETWORK_USAGE,

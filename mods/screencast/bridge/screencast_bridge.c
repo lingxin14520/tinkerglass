@@ -9,16 +9,16 @@
  *
  * Started by a launch request (tg screencast, the web panel, both through the control link)
  * or from the More menu. Arguments: "usb" serves over the USB video interface and ignores the
- * config; "toggle" stops a running bridge, or starts one when none runs; none: the network
- * mod's link when it is up or its mode is not off, else USB. A bridge that starts asks a
- * running one to exit first. USB: it takes the video interface (device/lib/usbvideo: one
- * program at a time; PC Display is not asked to exit), writes its pid to $TG_RUN_DIR/ready,
- * serves one PC and exits: when that PC leaves, or when none says HELO within FIRST_CLIENT_S.
- * Network: the network mod brings its link up (net_ask.c), the bridge listens on TCP and
- * answers UDP discovery (net.c), writes ready, and serves one PC at a time in a process of its
- * own, until stopped or NET_IDLE_S without a PC; it takes the link down only when it brought it
- * up. The source runs only while a PC is there. The bridge leaves the display alone; it
- * writes only its run dir. Wire format: bridge.h.
+ * config; "toggle" stops a running bridge, or starts one when none runs; "stop" stops a running
+ * bridge and takes the network mod's link down; none: the network mod's link when it is up or
+ * its mode is not off, else USB. A bridge that starts asks a running one to exit first. USB: it
+ * takes the video interface (device/lib/usbvideo: one program at a time; PC Display is not asked
+ * to exit), writes its pid to $TG_RUN_DIR/ready, serves one PC and exits: when that PC leaves,
+ * or when none says HELO within FIRST_CLIENT_S. Network: the network mod brings its link up
+ * (net_ask.c), the bridge listens on TCP and answers UDP discovery (net.c), writes ready, and
+ * serves one PC at a time in a process of its own, until stopped or NET_IDLE_S without a PC;
+ * what happens to a link it brought up follows leave_up. The source runs only while a PC is
+ * there. The bridge leaves the display alone; it writes only its run dir. Wire format: bridge.h.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -41,6 +41,7 @@
 #include <unistd.h>
 
 #include "bridge.h"
+#include "cast_config.h"
 #include "net.h"
 #include "net_ask.h"
 #include "tg_contract.h"
@@ -50,9 +51,6 @@
 #define SEND_STALL_MS TG_LIMIT_SCREENCAST_SEND_STALL_MS        /* the PC stopped reading: the session ends */
 #define DRONE_DEFAULT_SCALE 2
 #define DRONE_DEFAULT_FPS 30
-#define DEFAULT_PORT 47800
-#define DEFAULT_DISCOVERY_PORT 47801
-#define CONFIG_MAX 4096
 #define NET_HELO_S 5
 #define NET_IDLE_S 1800
 #define EXIT_WAIT_S 6
@@ -587,7 +585,7 @@ static void close_stream(void) {
     }
 }
 
-static void spawn_client(int fd, int ls, int ud, const sigset_t *unblocked) {
+static void spawn_client(int fd, const int *lis, const sigset_t *unblocked) {
     int slot = -1;
     for (int i = 0; i < MAX_KIDS && slot < 0; i++) if (!g_kid[i]) slot = i;
     if (slot < 0) {
@@ -608,8 +606,8 @@ static void spawn_client(int fd, int ls, int ud, const sigset_t *unblocked) {
         signal(SIGCHLD, SIG_DFL);
         prctl(PR_SET_PDEATHSIG, SIGTERM);
         if (getppid() != parent) _exit(0);
-        close(ls);
-        if (ud >= 0) close(ud);
+        for (int k = 0; k < CAST_LISTENERS; k++)
+            if (lis[k] >= 0) close(lis[k]);
         g_cfd = fd;
         g_rx_n = 0;
         g_end[0] = 0;
@@ -624,59 +622,54 @@ static void spawn_client(int fd, int ls, int ud, const sigset_t *unblocked) {
     vlog("PC connected: session process %d%s", (int)pid, busy ? " (refused: busy)" : "");
 }
 
-typedef struct {
-    int port;
-    int discovery;
-    int discovery_port;
-} cast_cfg_t;
-
-static int port_or(const char *s, int def) {
-    char *end;
-    errno = 0;
-    long v = strtol(s, &end, 10);
-    return !*s || *end || errno || v < 1 || v > 65535 ? def : (int)v;
+/* A link this bridge brought up goes down with it unless the user wants it left: leave_up on, or auto for a joined
+ * network */
+static void link_release(const cast_cfg_t *cfg, const net_link_t *link) {
+    if (!link->changed) return;
+    int leave = cfg->leave == LEAVE_ON || (cfg->leave == LEAVE_AUTO && !strcmp(link->mode, "join"));
+    if (leave) vlog("leaving the network up (%s)", link->mode);
+    else net_ask_down();
 }
 
-/* $TG_CONFIG_FILE; a missing or malformed value keeps the default */
-static void cast_config(cast_cfg_t *c) {
-    *c = (cast_cfg_t){ DEFAULT_PORT, 1, DEFAULT_DISCOVERY_PORT };
-    char path[300], text[CONFIG_MAX], v[32];
-    const char *env = getenv("TG_CONFIG_FILE");
-    snprintf(path, sizeof path, "%s", env && *env ? env : TG_PATH_CONFIG "/screencast.conf");
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return;
-    ssize_t n = read(fd, text, sizeof text - 1);
-    close(fd);
-    if (n <= 0) return;
-    text[n] = 0;
-    if (conf_value(text, "port", v, sizeof v)) c->port = port_or(v, c->port);
-    if (conf_value(text, "discovery", v, sizeof v)) c->discovery = strcmp(v, "0") != 0;
-    if (conf_value(text, "discovery_port", v, sizeof v)) c->discovery_port = port_or(v, c->discovery_port);
+static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)" };
+
+/* The listeners on the ports the settings name now (they are live): opened, moved or closed; sessions already open
+ * go on. at[k]: the port listener k was last set to. */
+static void relisten(int *lis, int *at) {
+    cast_cfg_t c;
+    cast_config(&c);
+    for (int k = 0; k < CAST_LISTENERS; k++) {
+        int port = cast_listen_port(&c, k);
+        if (port == at[k]) continue;
+        if (lis[k] >= 0) close(lis[k]);
+        lis[k] = -1;
+        at[k] = port;
+        char msg[200] = "off";
+        if (port) lis[k] = k == CAST_DISCOVERY ? net_discovery_open(port, msg, sizeof msg) : net_listen(port, msg, sizeof msg);
+        if (lis[k] >= 0) vlog("%s on port %d", LISTENER[k], port);
+        else vlog("%s: %s", LISTENER[k], msg);
+    }
 }
 
 static int serve_net(void) {
     char msg[200] = "";
     net_link_t link;
     cast_cfg_t cfg;
-    cast_config(&cfg);
     if (net_ask_up(&g_exit, &link, msg, sizeof msg) < 0) {
         if (g_exit) vlog("stopped while the network came up");
         else vlog("the network is not up: %s", msg);
         return g_exit ? 0 : 1;
     }
     vlog("%s %s%s, interface %s, address %s", link.link, link.mode, link.changed ? " (brought up here)" : " (was up)", link.ifname, link.ip);
-    int ls = net_listen(cfg.port, msg, sizeof msg);
-    if (ls < 0) {
-        vlog("%s", msg);
-        if (link.changed) net_ask_down();
+    int lis[CAST_LISTENERS], at[CAST_LISTENERS];
+    for (int k = 0; k < CAST_LISTENERS; k++) lis[k] = at[k] = -1;
+    relisten(lis, at);
+    if (lis[CAST_STREAM] < 0) {
+        cast_config(&cfg);
+        link_release(&cfg, &link);
         return 1;
     }
-    int ud = -1;
-    if (cfg.discovery && (ud = net_discovery_open(cfg.discovery_port, msg, sizeof msg)) < 0)
-        vlog("no discovery: %s", msg);
     ready_write();
-    if (ud >= 0) vlog("listening on TCP %d, discovery on UDP %d", cfg.port, cfg.discovery_port);
-    else vlog("listening on TCP %d, no discovery", cfg.port);
 
     sigset_t block, unblocked;
     sigemptyset(&block);
@@ -697,27 +690,32 @@ static int serve_net(void) {
             vlog("no PC for %d s: leaving", NET_IDLE_S);
             break;
         }
-        struct pollfd pf[2] = { { ls, POLLIN, 0 }, { ud, POLLIN, 0 } };
+        relisten(lis, at);
+        struct pollfd pf[CAST_LISTENERS];
+        for (int k = 0; k < CAST_LISTENERS; k++) pf[k] = (struct pollfd){ lis[k], POLLIN, 0 };
         struct timespec ts = { 1, 0 };
-        int r = ppoll(pf, ud >= 0 ? 2 : 1, &ts, &unblocked);
+        int r = ppoll(pf, CAST_LISTENERS, &ts, &unblocked);
         if (r < 0 && errno != EINTR) { vlog("poll: %s", strerror(errno)); rc = 1; break; }
         if (r <= 0) continue;
-        if (pf[0].revents & (POLLERR | POLLHUP | POLLNVAL)) { vlog("the TCP listener failed"); rc = 1; break; }
-        if (ud >= 0 && (pf[1].revents & (POLLERR | POLLHUP | POLLNVAL))) {
-            vlog("discovery stopped: the UDP socket failed");
-            close(ud);
-            ud = -1;
-        } else if (ud >= 0 && (pf[1].revents & POLLIN)) {
-            net_discovery_handle(ud, cfg.port);
-            active = now_us();
-        }
-        if (pf[0].revents & POLLIN) {
-            int fd = net_accept(ls);
+        for (int k = 0; k < CAST_LISTENERS; k++) {
+            if (lis[k] < 0 || !pf[k].revents) continue;
+            if (pf[k].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                vlog("the %s stopped: its socket failed", LISTENER[k]);
+                close(lis[k]);
+                lis[k] = -1;
+                continue;
+            }
+            if (k == CAST_DISCOVERY) {
+                net_discovery_handle(lis[k], at[CAST_STREAM]);
+                active = now_us();
+                continue;
+            }
+            int fd = net_accept(lis[k]);
             if (fd >= 0) {
-                spawn_client(fd, ls, ud, &unblocked);
+                spawn_client(fd, lis, &unblocked);
                 active = now_us();
             } else if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED && errno != EPROTO) {
-                vlog("accept: %s", strerror(errno));
+                vlog("%s accept: %s", LISTENER[k], strerror(errno));
                 usleep(200000);
             }
         }
@@ -726,20 +724,22 @@ static int serve_net(void) {
     signal(SIGCHLD, SIG_DFL);
     vlog("stopping");
     ready_remove();
-    if (ud >= 0) close(ud);
-    close(ls);
+    for (int k = 0; k < CAST_LISTENERS; k++)
+        if (lis[k] >= 0) close(lis[k]);
     stop_kids();
-    if (link.changed) net_ask_down();
+    cast_config(&cfg);
+    link_release(&cfg, &link);
     return rc;
 }
 
 int main(int argc, char **argv) {
-    int usb = 0, toggle = 0;
+    int usb = 0, toggle = 0, stop = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "usb")) usb = 1;
         else if (!strcmp(argv[i], "toggle")) toggle = 1;
+        else if (!strcmp(argv[i], "stop")) stop = 1;
         else {
-            fprintf(stderr, "usage: %s [usb] [toggle] (the PC chooses the source, size and rate in its HELO)\n", argv[0]);
+            fprintf(stderr, "usage: %s [usb] [toggle] [stop] (the PC chooses the source, size and rate in its HELO)\n", argv[0]);
             return 2;
         }
     }
@@ -751,6 +751,13 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
 
     int prev = take_over();
+    if (stop) {
+        /* the menu's "Stop Screen Cast and network" and tg screencast stop: a running bridge ends its streams and
+         * releases DJI's channels (take_over), then the link goes down, whoever brought it up */
+        fprintf(stderr, "[screencast] %s; taking the network down\n", prev > 0 ? "stopped the running Screen Cast bridge" : prev < 0 ? "the running Screen Cast bridge does not exit" : "no Screen Cast bridge was running");
+        net_ask_down();
+        return prev < 0 ? 1 : 0;
+    }
     if (toggle && prev) {
         fprintf(stderr, "[screencast] %s\n", prev > 0 ? "stopped the running Screen Cast bridge" : "the running Screen Cast bridge does not exit");
         return prev > 0 ? 0 : 1;

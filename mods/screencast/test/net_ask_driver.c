@@ -2,11 +2,16 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cast_config.h"
 #include "net_ask.h"
 
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
-    if (!strcmp(argv[1], "wanted")) {
+    if (argc < 2) return 2;
+    if (!strcmp(argv[1], "config")) {
+        cast_cfg_t c;
+        cast_config(&c);
+        printf("port=%d discovery=%d dport=%d leave=%d\n", c.port, c.discovery, c.discovery_port, (int)c.leave);
+    } else if (!strcmp(argv[1], "wanted")) {
         printf("wanted=%d\n", net_wanted());
     } else if (!strcmp(argv[1], "up")) {
         net_link_t l;

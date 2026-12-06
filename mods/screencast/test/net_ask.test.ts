@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linuxC } from "../../../host/testing.ts";
+import manifest from "../mod.json" with { type: "json" };
 
 const { after, before, test } = linuxC;
 
@@ -20,7 +21,8 @@ const PROGRAM = join(TMP, "network");
 before(() => {
   const flags = ["-O1", "-Wall", "-Wextra", "-Werror", "-std=gnu11", "-I", SDK];
   execFileSync("cc", [...flags, "-DTG_WIFI_HOST_TEST", "-I", NET, "-o", PROGRAM, ...readdirSync(NET).filter((f) => f.endsWith(".c")).map((f) => join(NET, f))]);
-  execFileSync("cc", [...flags, "-I", resolve(HERE, "../bridge"), "-o", ASK, resolve(HERE, "../bridge/net_ask.c"), join(HERE, "net_ask_driver.c")]);
+  execFileSync("cc", [...flags, "-I", resolve(HERE, "../bridge"), "-o", ASK, resolve(HERE, "../bridge/net_ask.c"), resolve(HERE, "../bridge/cast_config.c"),
+    join(HERE, "net_ask_driver.c")]);
 });
 after(() => rmSync(TMP, { recursive: true, force: true }));
 
@@ -38,12 +40,12 @@ function goggles(networkConf: string) {
     PATH: process.env.PATH, TG_NETWORK_BIN: PROGRAM, TG_RUN_ROOT: join(root, "run"), TG_RUN_DIR: join(root, "run/screencast"),
     TG_CONFIG_FILE: join(root, "config/screencast.conf"), TG_MOD_ID: "screencast", TG_WIFI_ROOT: root, TG_WIFI_DRY_RUN: join(root, "commands.log"),
   };
-  const ask = (what: string) => {
-    const r = spawnSync(ASK, [what], { env, timeout: 20000 });
+  const ask = (...what: string[]) => {
+    const r = spawnSync(ASK, what, { env, timeout: 20000 });
     assert.equal(r.status, 0, r.stderr.toString());
     return r.stdout.toString().trim();
   };
-  return { root, ask };
+  return { root, ask, conf: (text: string) => writeFileSync(env.TG_CONFIG_FILE, text) };
 }
 
 test("mode off: the bridge does not ask for the network", () => {
@@ -67,4 +69,15 @@ test("the program runs with the network mod's run dir and config; up reports the
 test("a refusal comes back as the network program's reason", () => {
   const g = goggles("mode=join\nssid=a\"b\n");
   assert.equal(g.ask("up"), "rc=-1 err=ssid cannot contain quotes, backslashes or control characters");
+});
+
+test("Screen Cast's own settings: #52's keys with mod.json's defaults; bad values fall back", () => {
+  const g = goggles("mode=off\n");
+  const d = manifest.config;
+  assert.equal(g.ask("config"), `port=${d.port.default} discovery=${Number(d.discovery.default)} dport=${d.discovery_port.default} leave=0`);
+  g.conf("port=7878\r\ndiscovery=0\ndiscovery_port=70000\nleave_up=off\n");
+  assert.equal(g.ask("config"), "port=7878 discovery=0 dport=47801 leave=2");
+  g.conf("leave_up=on\nleave_up=off\n");
+  assert.match(g.ask("config"), /leave=1$/);
+  assert.equal(d.leave_up.default, "auto");
 });

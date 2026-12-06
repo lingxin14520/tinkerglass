@@ -11,6 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "cast_config.h"
 #include "net_ask.h"
 #include "tg_contract.h"
 
@@ -24,23 +25,6 @@ static long long now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
-}
-
-int conf_value(const char *text, const char *key, char *out, size_t n) {
-    size_t kl = strlen(key);
-    for (const char *l = text; *l;) {
-        if (!strncmp(l, key, kl) && l[kl] == '=') {
-            size_t len = strcspn(l + kl + 1, "\r\n");
-            if (len >= n) len = n - 1;
-            memcpy(out, l + kl + 1, len);
-            out[len] = 0;
-            return 1;
-        }
-        const char *nl = strchr(l, '\n');
-        if (!nl) break;
-        l = nl + 1;
-    }
-    return 0;
 }
 
 /* ours, with the network mod's run dir and config instead of Screen Cast's */

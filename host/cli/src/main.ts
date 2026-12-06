@@ -6,7 +6,7 @@ import { build } from "./build.ts";
 import "./commands.ts";
 import "./devtest.ts";
 import { generateProto, generateProtoTs } from "./genproto.ts";
-import { alias, commands, DEV, register, ROOT, type Args, type Out } from "./registry.ts";
+import { alias, commands, DEV, register, ROOT, twoWord, type Args, type Out } from "./registry.ts";
 import "./web.ts";
 
 export function parseArgs(argv: string[]): Args {
@@ -24,6 +24,7 @@ export function parseArgs(argv: string[]): Args {
   }
   let cmd = pos.shift() ?? "help";
   if (cmd === "dev") cmd = pos.length ? `${DEV}${pos.shift()}` : "help";
+  else if (twoWord(cmd, pos)) cmd = `${cmd} ${pos.shift()}`;
   return { cmd, pos, flags, json: flags.has("json") };
 }
 

@@ -25,6 +25,7 @@ tg screencast --source=drone --out=cam.nv12       # record; play with: ffplay -f
 tg screencast --tcp=7878            # serve 127.0.0.1:7878 to players (OBS, ffplay)
 tg screencast --out=lv.h264         # record; play with: ffplay -f h264 lv.h264
 tg screencast --stdout | ffmpeg -f h264 -i - -c copy lv.mp4
+tg screencast stop                  # as the menu's Stop Screen Cast and network
 ```
 
 Or the Screen Cast panel in the web app (format "H.264 liveview", the default; "Drone camera"
@@ -46,7 +47,7 @@ player takes it; the first frame the PC gets is an IDR frame. The PC sees no gap
 when it reads too slowly the bridge drops what is queued and resumes at the next IDR frame
 (under a second) instead of sending broken pictures.
 
-The PC sends its choices in its HELO; the goggles keep no settings for this mod.
+The PC sends its choices in its HELO; the mod's settings (below) are for the network side.
 
 ## Stream health
 
@@ -103,14 +104,25 @@ The link is the [Network mod](../network/README.md)'s (Screen Cast requires it).
 up, or its mode is `ap` or `join`, the menu entry asks it for the link (`network up`, which waits
 for the address) and serves the same protocol as over USB (the wire format below, no new records)
 on TCP port `port` (47800) instead of the USB interface. Choosing the menu entry again stops the
-bridge; it takes the link down only when it brought it up. `tg screencast` without `--host` or
-`--discover` always starts the bridge for USB (`usb`).
+bridge. `tg screencast` without `--host` or `--discover` always starts the bridge for USB (`usb`).
+The settings `port`, `discovery`, `discovery_port` and `leave_up` are live: a running bridge
+reads them again each second and moves, opens or closes its listeners (sessions already open go on).
+
+When the bridge stops, a link that was already up is never taken down. A link it brought up itself
+follows `leave_up`: `auto` (the default) leaves a joined network up and takes a hotspot down, `on`
+leaves it, `off` takes it down. The second menu entry, **Stop Screen Cast and network** (also
+`tg screencast stop`), runs `screencast_bridge stop`: a running bridge is asked to exit (it ends its
+streams and releases DJI's channels), then `network down` runs, whether or not Screen
+Cast brought the link up. It starts nothing. `tg stop` ends Screen Cast and the link too (tgd stops
+every app started from the menu, and the network mod's holder takes the link down on SIGTERM), but it
+also stops all mods and restarts DJI's UI (1 to 2 s of no picture in the goggles): not for use in flight.
 
 ```sh
 tg network --mode=ap --psk='a long passphrase'     # or --mode=join --ssid=home --psk='…'
 # then More → Screen Cast on the goggles, and on the PC:
 tg screencast --host=192.168.4.1                    # ap, once the PC has joined the hotspot
 tg screencast --discover                            # ap or join: finds the goggles
+tg config screencast leave_up=on                    # keep a link Screen Cast brought up
 ```
 
 A web page cannot play the network stream (a browser opens no raw TCP or UDP connections):
@@ -132,7 +144,8 @@ always uses USB.
 - **Security**: the stream has no authentication or encryption: anyone on the network can watch.
   Change the hotspot's default password, or use `join` on a network you trust.
 - Host tests: `test/net.test.ts` (discovery and the listener), `test/net_client.test.ts` (the PC
-  side), `test/net_ask.test.ts` (asking the Network mod for the link, against its program).
+  side), `test/net_ask.test.ts` (asking the Network mod for the link, and Screen Cast's own
+  settings, against its program).
 
 ## Wire format
 

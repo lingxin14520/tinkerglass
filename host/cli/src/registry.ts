@@ -42,3 +42,8 @@ export function alias(old: string, name: string) {
     },
   };
 }
+
+/** `tg screencast stop`: the command word and the first argument name a registered command together. */
+export function twoWord(cmd: string, pos: string[]): boolean {
+  return pos.length > 0 && `${cmd} ${pos[0]}` in commands;
+}
