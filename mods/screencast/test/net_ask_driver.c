@@ -18,7 +18,11 @@ int main(int argc, char **argv) {
         char err[300];
         int rc = net_ask_up(NULL, &l, err, sizeof err);
         if (rc) printf("rc=%d err=%s\n", rc, err);
-        else printf("rc=0 link=%s mode=%s if=%s ip=%s changed=%d\n", l.link, l.mode, l.ifname, l.ip, l.changed);
+        else printf("rc=0 link=%s mode=%s if=%s ip=%s changed=%d holder=%s\n", l.link, l.mode, l.ifname, l.ip, l.changed, l.holder);
+    } else if (!strcmp(argv[1], "release") && argc == 3) {
+        net_link_t l = { .changed = 1 };
+        snprintf(l.holder, sizeof l.holder, "%s", argv[2]);
+        printf("release=%d\n", net_ask_release(&l));
     } else if (!strcmp(argv[1], "down")) {
         net_ask_down();
         printf("down\n");
