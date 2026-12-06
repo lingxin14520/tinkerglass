@@ -22,6 +22,8 @@ int net_wanted(void);
 /* `network up`: 0 with *link, or -1 with the reason in err. While *stop is set the program is told to stop
  * (it undoes what it started) and -1 comes back. */
 int net_ask_up(const volatile sig_atomic_t *stop, net_link_t *link, char *err, size_t n);
+/* `network signal --peer ip`: the JSON object in out, 0 or the exit status; at most 1.5 s */
+int net_ask_signal(const char *peer, char *out, size_t n);
 void net_ask_down(void);
 
 #endif

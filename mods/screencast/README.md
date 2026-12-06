@@ -125,9 +125,9 @@ tg screencast --discover                            # ap or join: finds the gogg
 tg config screencast leave_up=on                    # keep a link Screen Cast brought up
 ```
 
-A web page cannot play the network stream (a browser opens no raw TCP or UDP connections):
-`tg screencast` receives it (ffplay, `--tcp` for OBS, `--out` to record); the panel's own viewer
-always uses USB.
+The web app's panel cannot play the TCP stream (a browser opens no raw TCP or UDP connections) and
+always uses USB; `tg screencast` receives it (ffplay, `--tcp` for OBS, `--out` to record), and an
+app on the network can use the HTTP API (below).
 
 - **Discovery**: while it runs the bridge answers a UDP datagram `TGD?` on `discovery_port`
   (47801, `discovery`) with `TGD! <ipv4> <port>\n`, the address of the interface the request
@@ -141,11 +141,44 @@ always uses USB.
 - **Raw NV12 is limited**: 720x540 at 30 fps is about 125 Mbit/s, which Wi-Fi 4 does not carry.
   Over the network the bridge refuses `--scale=1` and `--scale=2` with "NV12 over the network
   needs --scale=4" (360x270, about 31 Mbit/s). The H.264 liveview (20 Mbit/s at most) is the default.
-- **Security**: the stream has no authentication or encryption: anyone on the network can watch.
-  Change the hotspot's default password, or use `join` on a network you trust.
+- **Security**: the stream, the HTTP API and `POST /control` have no authentication or
+  encryption. Anyone on the network can watch or stop the bridge. Change the
+  hotspot's default password, or use `join` on a network you trust.
+- **One stream at a time**, across every way of watching: a second HTTP client, or a PC running `tg screencast`
+  while an HTTP client watches, is refused with "another PC is already casting: one at a time" (a lock in the run
+  directory). Each connection, `/status` and `/ping` included, is a process of its own; at most 4 run at once.
 - Host tests: `test/net.test.ts` (discovery and the listener), `test/net_client.test.ts` (the PC
-  side), `test/net_ask.test.ts` (asking the Network mod for the link, and Screen Cast's own
-  settings, against its program).
+  side), `test/net_ask.test.ts` (asking the Network mod for the link and its signal, and Screen
+  Cast's own settings, against the network program).
+
+### The control API
+
+On the HTTP port (`http_port`, 47802) the bridge answers, to local-network addresses only
+(loopback, 10/8, 172.16/12, 192.168/16 and 169.254/16; anything else is dropped), with no password:
+
+- `GET /stream`: 200, no length, until either side closes: records of u32 length, u8 flags (bit 0 key, bit 1 HEVC;
+  the liveview is H.264), u32 pts in ms of the bridge's clock, one Annex-B access unit; the first is an IDR frame.
+  `?source=liveview` picks the source (an unknown id is a 400). The
+  bridge sends over a 48 KiB socket buffer and drops units older than 100 ms until the next key frame.
+- `GET /ping`: `{"us": the bridge's CLOCK_MONOTONIC}`, the clock of the `/stream` stamps, for latency measurement.
+- `GET /status` (no-store JSON, answered while another viewer holds the stream) is schema 1, additive only:
+  `schema`, `version`, `uptime_s`, `source`, `sources`, `codec` (`h264`), `width`, `height`, `fps`, `kbit_s` (the
+  last second at the bridge's socket), `drops`, `stale_drops`, `write_ms_max`,
+  `clients` (0 or 1), `busy` (a viewer or a PC holds the lock), `wifi` (the JSON `network signal` prints: `link`,
+  `mode`, `band`, `channel`, `rssi_dbm`, `link_mbps`, `signal_error` and the band fields, sampled every 2 s while a
+  client polls `/status`; older than 6 s it reads null with `signal_error`), `control` (true: the bridge serves
+  `POST /control`). Numbers that are not known are `null`. In `join` the signal is the goggles' link to the router;
+  in `ap` it would be the viewing client's own link, but the goggles' driver reports no signal per station there, so
+  `rssi_dbm` is null with `signal_error` (mods/network/README.md).
+- `POST /control` is the only POST the bridge takes, and `/control` takes nothing else (a prefetch or a link never
+  stops anything). `POST /control?stop=1&network=down` ends every stream and the bridge (the same path as SIGTERM:
+  listeners closed, session processes stopped, DJI's channels released), then takes the network mod's link down
+  whatever `leave_up` says and whoever brought it up. `stop=1` alone leaves the link to `leave_up`. Answer
+  `{"stopping":true,"network_down":…}` before it happens, so the client hears it while the link is still up; 400 with
+  the reason for anything else.
+
+The code is `bridge/http.c`, `bridge/status.c` and `bridge/control.c` (`test/http.test.ts`, `test/status.test.ts`,
+`test/control.test.ts`). Set `http` to off to serve none of it on 47802.
 
 ## Wire format
 

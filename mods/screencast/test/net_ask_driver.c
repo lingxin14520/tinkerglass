@@ -22,6 +22,10 @@ int main(int argc, char **argv) {
     } else if (!strcmp(argv[1], "down")) {
         net_ask_down();
         printf("down\n");
+    } else if (!strcmp(argv[1], "signal")) {
+        char out[1024];
+        int rc = net_ask_signal(argc > 2 ? argv[2] : NULL, out, sizeof out);
+        printf("rc=%d %s", rc, out);
     } else return 2;
     return 0;
 }

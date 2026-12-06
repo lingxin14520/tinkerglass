@@ -57,6 +57,8 @@ void cast_config(cast_cfg_t *c) {
     c->port = 47800;
     c->discovery = 1;
     c->discovery_port = 47801;
+    c->http = 1;
+    c->http_port = 47802;
     c->leave = LEAVE_AUTO;
     const char *env = getenv("TG_CONFIG_FILE");
     char path[320], text[CONFIG_MAX], v[64];
@@ -65,9 +67,13 @@ void cast_config(cast_cfg_t *c) {
     if (conf_value(text, "port", v, sizeof v)) c->port = port_or(v, c->port);
     if (conf_value(text, "discovery", v, sizeof v)) c->discovery = flag_or(v, c->discovery);
     if (conf_value(text, "discovery_port", v, sizeof v)) c->discovery_port = port_or(v, c->discovery_port);
+    if (conf_value(text, "http", v, sizeof v)) c->http = flag_or(v, c->http);
+    if (conf_value(text, "http_port", v, sizeof v)) c->http_port = port_or(v, c->http_port);
     if (conf_value(text, "leave_up", v, sizeof v)) c->leave = !strcmp(v, "on") ? LEAVE_ON : !strcmp(v, "off") ? LEAVE_OFF : LEAVE_AUTO;
 }
 
 int cast_listen_port(const cast_cfg_t *c, int k) {
-    return k == CAST_STREAM ? c->port : c->discovery * c->discovery_port;
+    return k == CAST_STREAM ? c->port
+         : k == CAST_DISCOVERY ? c->discovery * c->discovery_port
+         : c->http * c->http_port;
 }

@@ -65,6 +65,21 @@ static void tune(int fd) {
     (void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &buf, sizeof buf);
 }
 
+void net_set_sndbuf(int fd, int bytes) {
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &bytes, sizeof bytes);
+}
+
+int net_addr_local(uint32_t ip) {
+    return (ip >> 24) == 127 || (ip >> 24) == 10 || (ip >> 20) == 0xac1 || (ip >> 16) == 0xc0a8 || (ip >> 16) == 0xa9fe;
+}
+
+int net_peer_local(int fd) {
+    struct sockaddr_in a;
+    socklen_t n = sizeof a;
+    if (getpeername(fd, (struct sockaddr *)&a, &n) < 0 || a.sin_family != AF_INET) return 0;
+    return net_addr_local(ntohl(a.sin_addr.s_addr));
+}
+
 int net_accept(int ls) {
     int fd = accept4(ls, NULL, NULL, SOCK_CLOEXEC);
     if (fd >= 0) tune(fd);

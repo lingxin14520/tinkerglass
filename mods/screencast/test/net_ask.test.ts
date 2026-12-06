@@ -81,3 +81,13 @@ test("Screen Cast's own settings: #52's keys with mod.json's defaults; bad value
   assert.match(g.ask("config"), /leave=1$/);
   assert.equal(d.leave_up.default, "auto");
 });
+
+test("signal: the link's JSON from `network signal`, the viewer's address as --peer; an error while the link is down", () => {
+  const g = goggles("mode=ap\nssid=Goggles\n");
+  const down = JSON.parse(g.ask("signal").replace(/^rc=0 /, ""));
+  assert.equal(down.signal_error, "the link is down");
+  g.ask("up");
+  const up = JSON.parse(g.ask("signal", "192.168.4.50").replace(/^rc=0 /, ""));
+  assert.deepEqual([up.link, up.mode], ["wifi", "ap"]);
+  g.ask("down");
+});

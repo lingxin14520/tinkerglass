@@ -12,6 +12,8 @@ typedef struct {
     int port;                   /* TCP, the stream */
     int discovery;              /* answer UDP discovery on discovery_port */
     int discovery_port;
+    int http;                   /* serve the HTTP API on http_port */
+    int http_port;
     leave_t leave;              /* what happens to a link this bridge brought up, when it stops */
 } cast_cfg_t;
 
@@ -20,7 +22,7 @@ typedef struct {
 void cast_config(cast_cfg_t *c);
 
 /* the bridge's listeners */
-enum { CAST_STREAM, CAST_DISCOVERY, CAST_LISTENERS };
+enum { CAST_STREAM, CAST_DISCOVERY, CAST_HTTP, CAST_LISTENERS };
 /* the port listener k should be open on by the settings; 0: closed */
 int cast_listen_port(const cast_cfg_t *c, int k);
 /* the value of key in key=value lines (the first wins): 1, or 0 when missing */

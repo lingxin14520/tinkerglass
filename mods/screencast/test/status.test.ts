@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { linuxC } from "../../../host/testing.ts";
+
+const { after, before, test } = linuxC;
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TMP = mkdtempSync(join(tmpdir(), "screencast-status-"));
+const BIN = join(TMP, "status_driver");
+
+before(() => {
+  execFileSync("cc", ["-O1", "-Wall", "-Wextra", "-Werror", "-std=gnu11", "-o", BIN, resolve(HERE, "status_driver.c"), resolve(HERE, "../bridge/status.c")], { stdio: "inherit" });
+});
+after(() => rmSync(TMP, { recursive: true, force: true }));
+
+function ask(mode: string) {
+  const [json, ids] = execFileSync(BIN, [mode], { timeout: 10000 }).toString().trim().split("\n");
+  return { status: JSON.parse(json), raw: json, ids };
+}
+
+const WIFI_KEYS = ["link", "mode", "band", "channel", "rssi_dbm", "link_mbps", "signal_error"];
+
+function checkStatus(s: any) {
+  assert.equal(Number.isInteger(s.schema), true);
+  assert.match(s.version, /^[\x20-\x7e]{1,40}$/);
+  assert.equal(Number.isInteger(s.uptime_s) && s.uptime_s >= 0, true);
+  assert.deepEqual(s.sources, ["liveview"]);
+  assert.ok(s.sources.includes(s.source));
+  assert.equal(s.codec, "h264");
+  for (const k of ["width", "height", "fps", "kbit_s"]) {
+    assert.ok(k in s, k);
+    if (s[k] !== null) assert.equal(Number.isFinite(s[k]), true, k);
+  }
+  for (const k of ["drops", "stale_drops", "write_ms_max", "clients"]) assert.equal(Number.isInteger(s[k]) && s[k] >= 0, true, k);
+  assert.ok(s.clients === 0 || s.clients === 1);
+  assert.equal(typeof s.busy, "boolean");
+  assert.deepEqual(Object.keys(s.wifi), WIFI_KEYS);
+  const w = s.wifi;
+  assert.ok(w.rssi_dbm === null || (w.rssi_dbm >= -127 && w.rssi_dbm <= 0));
+  assert.ok(["2.4", "5", "6", null].includes(w.band));
+  assert.ok(w.signal_error === null || typeof w.signal_error === "string");
+}
+
+test("/status: an idle bridge answers with the whole schema, nulls where nothing is known, and no recent link reading", () => {
+  const { status, ids } = ask("idle");
+  checkStatus(status);
+  assert.deepEqual([status.schema, status.source, status.codec, status.clients, status.busy], [1, "liveview", "h264", 0, false]);
+  assert.deepEqual([status.width, status.fps, status.kbit_s, status.control], [null, null, null, false]);
+  assert.deepEqual([status.wifi.rssi_dbm, status.wifi.signal_error], [null, "no recent reading"]);
+  assert.equal(ids, "0 -1");
+});
+
+test("/status: a streaming bridge reports its source, rates, drops and the wifi object `network signal` printed", () => {
+  const { status } = ask("streaming");
+  checkStatus(status);
+  assert.deepEqual([status.source, status.codec, status.width, status.height, status.fps, status.kbit_s],
+    ["liveview", "h264", 1920, 1080, 50, 8120]);
+  assert.deepEqual([status.drops, status.stale_drops, status.write_ms_max, status.clients, status.busy], [3, 2, 9, 1, true]);
+  assert.deepEqual([status.wifi.link, status.wifi.mode, status.wifi.band, status.wifi.channel, status.wifi.rssi_dbm, status.wifi.link_mbps], ["wifi", "ap", "2.4", 6, -52, 72]);
+  assert.equal(status.uptime_s, 812);
+  assert.equal(status.control, true);
+});
+
+test("/status: a link reading older than 6 s is not reported", () => {
+  const { status } = ask("stale");
+  checkStatus(status);
+  assert.equal(status.wifi.rssi_dbm, null);
+});
+
+test("/status: output of the network program that is not one JSON object is ignored", () => {
+  const { status } = ask("badwifi");
+  assert.equal(status.wifi.rssi_dbm, null);
+});

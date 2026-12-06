@@ -16,9 +16,10 @@
  * to exit), writes its pid to $TG_RUN_DIR/ready, serves one PC and exits: when that PC leaves,
  * or when none says HELO within FIRST_CLIENT_S. Network: the network mod brings its link up
  * (net_ask.c), the bridge listens on TCP and answers UDP discovery (net.c), writes ready, and
- * serves one PC at a time in a process of its own, until stopped or NET_IDLE_S without a PC;
- * what happens to a link it brought up follows leave_up. The source runs only while a PC is
- * there. The bridge leaves the display alone; it writes only its run dir. Wire format: bridge.h.
+ * serves each connection in a process of its own, one stream at a time, until stopped or
+ * NET_IDLE_S without a viewer; what happens to a link it brought up follows leave_up. The source
+ * runs only while a viewer is there. The bridge leaves the display alone; it writes only its run
+ * dir. Wire format: bridge.h; the browser side (a second TCP port): http.h.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -35,6 +36,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/file.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -42,8 +45,11 @@
 
 #include "bridge.h"
 #include "cast_config.h"
+#include "control.h"
+#include "http.h"
 #include "net.h"
 #include "net_ask.h"
+#include "status.h"
 #include "tg_contract.h"
 
 #define FIRST_CLIENT_S TG_LIMIT_SCREENCAST_FIRST_CLIENT_S      /* a PC says HELO within this, else the interface goes back */
@@ -56,16 +62,25 @@
 #define EXIT_WAIT_S 6
 #define KIDS_STOP_MS 2000
 #define MAX_KIDS 4
+#define SIGNAL_EVERY_US 2000000ull
+
+#ifndef TG_BUILD_VERSION
+#define TG_BUILD_VERSION "dev"
+#endif
 
 static FILE *g_log;
 static pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER;
 static volatile sig_atomic_t g_exit;
 static atomic_int g_stop;              /* the session ends */
 static char g_end[160];                /* why (first reason wins) */
-static int g_cfd = -1;
+static int g_cfd = -1;                 /* the PC's byte stream */
 static int g_live_used;                /* DJI's client library ran in this process */
 static int g_net;
 static int g_helo_s = FIRST_CLIENT_S;
+static status_shared_t g_sh_local;
+static status_shared_t *g_sh = &g_sh_local;     /* a page shared with the session processes (status.h) */
+static uint64_t g_start_us;
+static pid_t g_sampler;
 
 uint64_t now_us(void) {
     struct timespec ts;
@@ -283,6 +298,40 @@ static void handle_pc(void) {
     if (poll(&pf, 1, 0) == 1 && rx_more(0) < 0) end_session("the PC is gone");
 }
 
+typedef struct {
+    uint64_t at;
+    unsigned long bytes, frames, write_ms_max;
+} stream_window_t;
+
+static void stream_publish(stream_window_t *w, unsigned long skipped) {
+    uint64_t t = now_us();
+    if (t - w->at < 1000000) return;
+    lv_counters_t c;
+    liveview_counters(&c);
+    unsigned long us = (unsigned long)(t - w->at);
+    atomic_store(&g_sh->kbit_s, (unsigned)(w->bytes * 8000000ul / us / 1000));
+    atomic_store(&g_sh->fps, (int)((w->frames * 1000000ul + us / 2) / us));
+    atomic_store(&g_sh->write_ms_max, (unsigned)w->write_ms_max);
+    atomic_store(&g_sh->drops, (unsigned)c.dropped);
+    atomic_store(&g_sh->stale_drops, (unsigned)skipped);
+    atomic_store(&g_sh->activity_us, t);
+    w->at = t;
+    w->bytes = w->frames = w->write_ms_max = 0;
+}
+
+static void stream_announce(void) {
+    atomic_store(&g_sh->source, SRC_LIVEVIEW);
+    atomic_store(&g_sh->width, 0);
+    atomic_store(&g_sh->height, 0);
+    atomic_store(&g_sh->fps, 0);
+    atomic_store(&g_sh->kbit_s, 0);
+    atomic_store(&g_sh->drops, 0);
+    atomic_store(&g_sh->stale_drops, 0);
+    atomic_store(&g_sh->write_ms_max, 0);
+    atomic_store(&g_sh->activity_us, now_us());
+    atomic_store(&g_sh->streaming_pid, (int)getpid());
+}
+
 /* The liveview source: the access units go out as they come, nothing is encoded here. */
 static void stream_h264(void) {
     unsigned long sent = 0, dropped = 0;
@@ -292,8 +341,11 @@ static void stream_h264(void) {
     lv_counters_t c;
     liveview_counters(&c);
     acc_reset(&acc, c.callbacks, c.dropped);
+    stream_window_t win = { now_us(), 0, 0, 0 };
+    stream_announce();
     while (!atomic_load(&g_stop)) {
         handle_pc();
+        stream_publish(&win, 0);
         liveview_counters(&c);
         if (stat_send(&acc, c.callbacks, c.dropped, c.queue) < 0) { end_session("the PC stopped reading"); break; }
         au_t au;
@@ -306,6 +358,10 @@ static void stream_h264(void) {
         uint64_t w0 = now_us();
         int bad = send_record("FRAM", head, sizeof head, au.data, au.n) < 0;
         acc_frame(&acc, au.n, au.key, now_us() - au.pts_us, now_us() - w0);
+        unsigned long wms = (unsigned long)((now_us() - w0) / 1000);
+        if (wms > win.write_ms_max) win.write_ms_max = wms;
+        win.bytes += au.n;
+        win.frames++;
         delay += now_us() - au.pts_us;
         bytes += au.n;
         sent++;
@@ -321,6 +377,7 @@ static void stream_h264(void) {
             report = now_us() + 5000000u;
         }
     }
+    atomic_store(&g_sh->streaming_pid, 0);
     end_session("stopped");
 }
 
@@ -370,9 +427,23 @@ static void stream_nv12(void) {
     end_session("stopped");
 }
 
+/* ---- session ------------------------------------------------------------------------------ */
+
 static int valid_scale(uint32_t s) {
     static const int ok[] = TG_LIMIT_SCREENCAP_SCALES;
     for (int i = 0; i < TG_LIMIT_SCREENCAP_SCALES_COUNT; i++) if ((uint32_t)ok[i] == s) return 1;
+    return 0;
+}
+
+/* One stream at a time, whoever asks (a PC's session or a browser's): the lock is held until the process exits. */
+static int stream_lock(void) {
+    int fd = open(tmp_path("stream.lock"), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        vlog("cannot open the stream lock: %s", strerror(errno));
+        return 1;
+    }
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) return 1;
+    close(fd);
     return 0;
 }
 
@@ -396,6 +467,8 @@ static void session(const char *refuse) {
         snprintf(why, sizeof why, "unsupported request: format %u, scale %u, %u fps", pixfmt, scale, fps);
     } else if (g_net && pixfmt == SCREENCAST_PIXFMT_NV12 && (scale ? scale : DRONE_DEFAULT_SCALE) != 4) {
         snprintf(why, sizeof why, "NV12 over the network needs --scale=4");
+    } else if (!stream_lock()) {
+        snprintf(why, sizeof why, "another PC is already casting: one at a time");
     } else {
         why[0] = 0;
     }
@@ -422,6 +495,170 @@ static void session(const char *refuse) {
     else { stream_nv12(); drone_close(); }
     vlog("session ended: %s", g_end);
     if (!g_exit) send_done(g_end);
+}
+
+/* ---- the browser ---------------------------------------------------------------------------- */
+
+static int web_write(const void *data, size_t n) {
+    return write_all(data, n);
+}
+
+/* Some bytes from the browser: how many, or <= 0 at the deadline, on exit and when the browser is gone. */
+static ssize_t web_read(void *buf, size_t cap, uint64_t deadline) {
+    uint64_t t = now_us();
+    if (t >= deadline || g_exit) return -1;
+    struct pollfd pf = { g_cfd, POLLIN, 0 };
+    if (poll(&pf, 1, (int)((deadline - t) / 1000) + 1) <= 0) return -1;
+    return recv(g_cfd, buf, cap, 0);
+}
+
+static int web_gone(void) {
+    char in[256];
+    ssize_t got = recv(g_cfd, in, sizeof in, MSG_DONTWAIT);
+    return got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
+
+static int http_send(int code, const char *type, const char *extra, const char *body, size_t n) {
+    char head[384];
+    size_t hn = http_head(head, sizeof head, code, type, (long)n, extra);
+    return hn && web_write(head, hn) == 0 && (!n || web_write(body, n) == 0) ? 0 : -1;
+}
+
+static void http_text(int code, const char *text) {
+    http_send(code, "text/plain; charset=utf-8", NULL, text, strlen(text));
+}
+
+/* GET /stream: the liveview's access units as they come (http.h); nothing is encoded here. */
+static void stream_http(const char *req, size_t reqn) {
+    char why[200], id[24];
+    int q = http_query(req, reqn, "source", id, sizeof id);
+    if (q < 0 || (q > 0 && status_source_index(id) < 0)) {
+        http_text(400, "unknown source");
+        return;
+    }
+    if (!stream_lock()) {
+        http_text(503, "another PC is already casting: one at a time");
+        return;
+    }
+    g_live_used = 1;
+    net_set_sndbuf(g_cfd, HTTP_SNDBUF_BYTES);
+    if (liveview_open(why, sizeof why) < 0) {
+        vlog("browser: %s", why);
+        http_text(503, why);
+        return;
+    }
+    char head[256];
+    size_t hn = http_head(head, sizeof head, 200, "application/octet-stream", -1, NULL);
+    int bad = !hn || web_write(head, hn) < 0;
+    unsigned long sent = 0, skipped = 0;
+    int resync = 0;
+    stream_window_t win = { now_us(), 0, 0, 0 };
+    stream_announce();
+    if (!bad) vlog("browser: casting the liveview stream, H.264");
+    while (!bad && !atomic_load(&g_stop)) {
+        if (web_gone()) break;
+        stream_publish(&win, skipped);
+        au_t au;
+        int r = liveview_next(&au, 50);
+        if (r < 0) { vlog("browser: liveview: the media data service died"); break; }
+        if (r == 0) continue;
+        if (!http_admit(&resync, au.key, now_us() - au.pts_us)) {
+            free(au.data);
+            skipped++;
+            continue;
+        }
+        uint8_t unit[HTTP_AU_HEAD];
+        http_au_head(unit, au.n, au.key, 0, (uint32_t)(au.pts_us / 1000));
+        uint64_t t0 = now_us();
+        bad = web_write(unit, sizeof unit) < 0 || web_write(au.data, au.n) < 0;
+        unsigned long ms = (unsigned long)((now_us() - t0) / 1000);
+        if (ms > win.write_ms_max) win.write_ms_max = ms;
+        win.bytes += au.n + HTTP_AU_HEAD;
+        win.frames++;
+        free(au.data);
+        sent++;
+    }
+    atomic_store(&g_sh->streaming_pid, 0);
+    liveview_close();
+    vlog("browser: ended after %lu frames, %lu stale ones dropped", sent, skipped);
+}
+
+static int stream_busy(void) {
+    int fd = open(tmp_path("stream.lock"), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) return 0;
+    int busy = flock(fd, LOCK_EX | LOCK_NB) != 0;
+    close(fd);
+    return busy;
+}
+
+static void http_status(void) {
+    uint64_t now = now_us();
+    struct sockaddr_in peer;
+    socklen_t pl = sizeof peer;
+    if (getpeername(g_cfd, (struct sockaddr *)&peer, &pl) == 0 && peer.sin_family == AF_INET)
+        inet_ntop(AF_INET, &peer.sin_addr, g_sh->peer, sizeof g_sh->peer);
+    atomic_store(&g_sh->status_us, now);
+    int pid = atomic_load(&g_sh->streaming_pid);
+    status_view_t v = {
+        .version = TG_BUILD_VERSION,
+        .uptime_s = (unsigned)((now - g_start_us) / 1000000ull),
+        .busy = stream_busy(),
+        .clients = pid > 0 && kill((pid_t)pid, 0) == 0,
+        .control = 1,
+        .now_us = now,
+    };
+    char body[2048];
+    size_t n = status_json(body, sizeof body, g_sh, &v);
+    if (n) http_send(200, "application/json", NULL, body, n);
+    else http_text(503, "status too large");
+}
+
+/* POST /control (control.h): the stop */
+static void http_control(const char *req, size_t n) {
+    control_t c;
+    char why[160], body[160];
+    if (control_parse(req, n, &c, why, sizeof why) < 0) {
+        http_text(400, why);
+        return;
+    }
+    char who[INET_ADDRSTRLEN] = "?";
+    struct sockaddr_in peer;
+    socklen_t pl = sizeof peer;
+    if (getpeername(g_cfd, (struct sockaddr *)&peer, &pl) == 0 && peer.sin_family == AF_INET) inet_ntop(AF_INET, &peer.sin_addr, who, sizeof who);
+    vlog("control: stop%s, asked by %s", c.link_down ? " and the link down" : "", who);
+    if (c.link_down) atomic_store(&g_sh->stop_link, 1);
+    snprintf(body, sizeof body, "{\"stopping\":true,\"network_down\":%s}", c.link_down ? "true" : "false");
+    http_send(200, "application/json", NULL, body, strlen(body));
+    kill(getppid(), SIGTERM);
+}
+
+static void http_session(void) {
+    char req[HTTP_REQUEST_MAX];
+    size_t n = 0;
+    http_route_t route = HTTP_BAD;
+    uint64_t deadline = now_us() + 5000000ull;
+    for (;;) {
+        int r = http_request(req, n, &route);
+        if (r < 0) { http_text(400, "request too large"); return; }
+        if (r > 0) break;
+        ssize_t got = web_read(req + n, sizeof req - n, deadline);
+        if (got <= 0) return;
+        n += (size_t)got;
+    }
+    switch (route) {
+    case HTTP_STREAM: stream_http(req, n); break;
+    case HTTP_STATUS: http_status(); break;
+    case HTTP_CONTROL: http_control(req, n); break;
+    case HTTP_PING: {
+        char body[48];
+        snprintf(body, sizeof body, "{\"us\":%llu}", (unsigned long long)now_us());
+        http_send(200, "application/json", NULL, body, strlen(body));
+        break;
+    }
+    case HTTP_NOT_FOUND: http_text(404, "not found"); break;
+    case HTTP_METHOD: http_text(405, "GET only (POST for /control)"); break;
+    default: http_text(400, "bad request"); break;
+    }
 }
 
 /* ---- the interface ------------------------------------------------------------------------ */
@@ -537,7 +774,7 @@ static int serve_usb(void) {
 /* ---- the network: one session process per connection ------------------------------------- */
 
 static pid_t g_kid[MAX_KIDS];
-static int g_kid_busy[MAX_KIDS];
+static int g_kid_busy[MAX_KIDS];       /* not serving a PC: refused, or a browser (it holds stream.lock instead) */
 
 static void on_child(int sig) { (void)sig; }
 
@@ -553,7 +790,7 @@ static void reap_kids(void) {
         int st;
         pid_t r = waitpid(g_kid[i], &st, WNOHANG);
         if (r == 0) continue;
-        if (r > 0 && !g_kid_busy[i])
+        if (r > 0 && (!g_kid_busy[i] || !WIFEXITED(st)))
             vlog("session process %d %s %d", (int)r, WIFEXITED(st) ? "exited with" : "died of signal",
                  WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st));
         g_kid[i] = 0;
@@ -585,7 +822,7 @@ static void close_stream(void) {
     }
 }
 
-static void spawn_client(int fd, const int *lis, const sigset_t *unblocked) {
+static void spawn_client(int fd, const int *lis, int web, const sigset_t *unblocked) {
     int slot = -1;
     for (int i = 0; i < MAX_KIDS && slot < 0; i++) if (!g_kid[i]) slot = i;
     if (slot < 0) {
@@ -593,7 +830,7 @@ static void spawn_client(int fd, const int *lis, const sigset_t *unblocked) {
         close(fd);
         return;
     }
-    int busy = kids_alive(1) > 0;
+    int busy = !web && kids_alive(1) > 0;
     pid_t parent = getpid();
     pid_t pid = fork();
     if (pid < 0) {
@@ -612,26 +849,58 @@ static void spawn_client(int fd, const int *lis, const sigset_t *unblocked) {
         g_rx_n = 0;
         g_end[0] = 0;
         atomic_store(&g_stop, g_exit);
-        session(busy ? "another PC is already casting: one at a time" : NULL);
+        if (web) http_session();
+        else session(busy ? "another PC is already casting: one at a time" : NULL);
         close_stream();
         _exit(0);
     }
     close(fd);
     g_kid[slot] = pid;
-    g_kid_busy[slot] = busy;
-    vlog("PC connected: session process %d%s", (int)pid, busy ? " (refused: busy)" : "");
+    g_kid_busy[slot] = busy || web;
+    vlog("%s connected: session process %d%s", web ? "browser" : "PC", (int)pid, busy ? " (refused: busy)" : "");
 }
 
 /* A link this bridge brought up goes down with it unless the user wants it left: leave_up on, or auto for a joined
  * network */
 static void link_release(const cast_cfg_t *cfg, const net_link_t *link) {
+    if (atomic_load(&g_sh->stop_link)) {
+        vlog("taking the network down (stop asked for it)");
+        net_ask_down();
+        return;
+    }
     if (!link->changed) return;
     int leave = cfg->leave == LEAVE_ON || (cfg->leave == LEAVE_AUTO && !strcmp(link->mode, "join"));
     if (leave) vlog("leaving the network up (%s)", link->mode);
     else net_ask_down();
 }
 
-static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)" };
+static void sampler_poll(void) {
+    if (g_sampler) {
+        int st;
+        pid_t r = waitpid(g_sampler, &st, WNOHANG);
+        if (r == 0) return;
+        g_sampler = 0;
+    }
+    uint64_t now = now_us();
+    uint64_t wanted = atomic_load(&g_sh->status_us);
+    if (!wanted || now - wanted > STATUS_WANTED_US || now - atomic_load(&g_sh->wifi_us) < SIGNAL_EVERY_US) return;
+    pid_t pid = fork();
+    if (pid < 0) return;
+    if (pid == 0) {
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        signal(SIGCHLD, SIG_DFL);
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        char peer[sizeof g_sh->peer], json[STATUS_WIFI_MAX + 64];
+        snprintf(peer, sizeof peer, "%s", g_sh->peer);
+        if (net_ask_signal(peer, json, sizeof json) == 0) status_wifi_store(g_sh, json, now_us());
+        _exit(0);
+    }
+    g_sampler = pid;
+}
+
+static const char *const LISTENER[CAST_LISTENERS] = { "stream (TCP)", "discovery (UDP)", "HTTP API (TCP)" };
 
 /* The listeners on the ports the settings name now (they are live): opened, moved or closed; sessions already open
  * go on. at[k]: the port listener k was last set to. */
@@ -685,8 +954,11 @@ static int serve_net(void) {
     int rc = 0;
     while (!g_exit) {
         reap_kids();
-        if (kids_alive(0)) active = now_us();
-        else if (now_us() - active >= NET_IDLE_S * 1000000ull) {
+        if (kids_alive(1)) active = now_us();
+        uint64_t seen = atomic_load(&g_sh->activity_us);
+        if (seen > active) active = seen;
+        sampler_poll();
+        if (!kids_alive(0) && now_us() - active >= NET_IDLE_S * 1000000ull) {
             vlog("no PC for %d s: leaving", NET_IDLE_S);
             break;
         }
@@ -711,9 +983,12 @@ static int serve_net(void) {
                 continue;
             }
             int fd = net_accept(lis[k]);
-            if (fd >= 0) {
-                spawn_client(fd, lis, &unblocked);
-                active = now_us();
+            if (fd >= 0 && k != CAST_STREAM && !net_peer_local(fd)) {
+                vlog("%s connection from outside the local networks: dropped", LISTENER[k]);
+                close(fd);
+            } else if (fd >= 0) {
+                spawn_client(fd, lis, k == CAST_HTTP, &unblocked);
+                if (k == CAST_STREAM) active = now_us();
             } else if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED && errno != EPROTO) {
                 vlog("%s accept: %s", LISTENER[k], strerror(errno));
                 usleep(200000);
@@ -726,6 +1001,11 @@ static int serve_net(void) {
     ready_remove();
     for (int k = 0; k < CAST_LISTENERS; k++)
         if (lis[k] >= 0) close(lis[k]);
+    if (g_sampler) {
+        kill(g_sampler, SIGKILL);
+        waitpid(g_sampler, NULL, 0);
+        g_sampler = 0;
+    }
     stop_kids();
     cast_config(&cfg);
     link_release(&cfg, &link);
@@ -768,6 +1048,9 @@ int main(int argc, char **argv) {
     rename(log, prevlog);
     g_log = fopen(log, "we");
 
+    void *page = mmap(NULL, sizeof *g_sh, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (page != MAP_FAILED) g_sh = page;
+    g_start_us = now_us();
     if (!usb) g_net = net_wanted();
     pid_write(g_pidfile, sizeof g_pidfile, "bridge.pid");
     if (prev < 0) vlog("the earlier Screen Cast bridge does not exit");

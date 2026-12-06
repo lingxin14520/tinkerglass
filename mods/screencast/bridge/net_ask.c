@@ -16,6 +16,8 @@
 #include "tg_contract.h"
 
 #define ASK_MS 40000
+#define SIGNAL_MS 1500
+#define ARGS_MAX 6
 #define STOP_GRACE_MS 6000
 #define OUT_MAX 2048
 
@@ -49,8 +51,8 @@ static char **child_env(void) {
     return env;
 }
 
-/* stdout and stderr (whose lines start with "network: ") in out; the exit status, or -1 */
-static int ask(const char *arg, const volatile sig_atomic_t *stop, char *out, size_t n) {
+/* network <args>: stdout and stderr (whose lines start with "network: ") in out; the exit status, or -1 */
+static int ask_args(const char *const args[], int ms, const volatile sig_atomic_t *stop, char *out, size_t n) {
     const char *bin = getenv("TG_NETWORK_BIN");
     char path[320];
     snprintf(path, sizeof path, "%s", bin && *bin ? bin : TG_PATH_CURRENT "/" TG_NETWORK_BIN);
@@ -61,7 +63,8 @@ static int ask(const char *arg, const volatile sig_atomic_t *stop, char *out, si
         free(env);
         return -1;
     }
-    char *argv[] = { path, (char *)arg, NULL };
+    char *argv[ARGS_MAX + 2] = { path };
+    for (int i = 0; args[i] && i < ARGS_MAX; i++) argv[i + 1] = (char *)args[i];
     pid_t pid = fork();
     if (pid < 0) {
         close(pfd[0]);
@@ -82,7 +85,7 @@ static int ask(const char *arg, const volatile sig_atomic_t *stop, char *out, si
     close(pfd[1]);
     size_t len = 0;
     int termed = 0, status = 0;
-    long long end = now_ms() + ASK_MS, killat = 0;
+    long long end = now_ms() + ms, killat = 0;
     for (;;) {
         struct pollfd pf = { pfd[0], POLLIN, 0 };
         int r = poll(&pf, 1, 100);
@@ -106,6 +109,11 @@ static int ask(const char *arg, const volatile sig_atomic_t *stop, char *out, si
     out[len] = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static int ask(const char *arg, const volatile sig_atomic_t *stop, char *out, size_t n) {
+    const char *args[] = { arg, NULL };
+    return ask_args(args, ASK_MS, stop, out, n);
 }
 
 int net_wanted(void) {
@@ -140,4 +148,9 @@ int net_ask_up(const volatile sig_atomic_t *stop, net_link_t *link, char *err, s
 void net_ask_down(void) {
     char out[OUT_MAX];
     ask("down", NULL, out, sizeof out);
+}
+
+int net_ask_signal(const char *peer, char *out, size_t n) {
+    const char *args[] = { "signal", peer && *peer ? "--peer" : NULL, peer, NULL };
+    return ask_args(args, SIGNAL_MS, NULL, out, n);
 }
