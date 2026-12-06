@@ -33,6 +33,32 @@ static void band_of(wifi_signal_t *s) {
     int f = s->freq_mhz;
     s->channel = freq_chan(f);
     snprintf(s->band, sizeof s->band, "%s", !s->channel ? "" : f < 3000 ? "2.4" : f < 5925 ? "5" : "6");
+    if (f && !s->lo_mhz) {
+        s->lo_mhz = f - 10;
+        s->hi_mhz = f + 10;
+    }
+}
+
+/* Without a centre, a wider channel may lie on either side of its primary: both are assumed. */
+int poll_span(const char *text, int *mhz, int *lo, int *hi) {
+    int f, w, c1, c2;
+    if (!int_key(text, "FREQUENCY", &f) || f <= 0) return 0;
+    *mhz = f;
+    *lo = f - 10;
+    *hi = f + 10;
+    if (!int_key(text, "WIDTH", &w) || w <= 20) return 1;
+    if (!int_key(text, "CENTER_FRQ1", &c1) || c1 <= 0) {
+        *lo = f - w + 10;
+        *hi = f + w - 10;
+        return 1;
+    }
+    *lo = c1 - w / 2;
+    *hi = c1 + w / 2;
+    if (int_key(text, "CENTER_FRQ2", &c2) && c2 > 0) {     /* 80+80 MHz: two segments */
+        if (c2 - w / 2 < *lo) *lo = c2 - w / 2;
+        if (c2 + w / 2 > *hi) *hi = c2 + w / 2;
+    }
+    return 1;
 }
 
 static int parse_poll(const char *text, wifi_signal_t *s) {
@@ -41,7 +67,7 @@ static int parse_poll(const char *text, wifi_signal_t *s) {
     else if (int_key(text, "RSSI", &rssi) && dbm_ok(rssi)) s->rssi = rssi;
     else return 0;
     s->have_rssi = 1;
-    if (int_key(text, "FREQUENCY", &v) && v > 0) s->freq_mhz = v;
+    poll_span(text, &s->freq_mhz, &s->lo_mhz, &s->hi_mhz);
     if (int_key(text, "LINKSPEED", &v) && v > 0) s->link_mbps = v;
     return 1;
 }
@@ -130,18 +156,19 @@ static void read_file(const char *path, char *buf, size_t n) {
     if (sys_read(p, buf, n) < 0) buf[0] = 0;
 }
 
-static void fill_freq_from_config(wifi_signal_t *s, const char *mode) {
-    net_cfg_t c;
+/* The hotspot's channel from the hostapd.conf it was started with: the settings may have changed since */
+static void fill_freq_from_running(wifi_signal_t *s, const char *mode) {
+    char p[NET_PATH_MAX], text[NET_CONF_MAX], ch[8];
     if (s->freq_mhz || strcmp(mode, "ap")) return;
-    net_config(&c);
-    s->freq_mhz = chan_freq(c.channel);
+    sys_run_path(p, sizeof p, "hostapd.conf");
+    if (sys_read(p, text, sizeof text) > 0 && cfg_value(text, "channel", ch, sizeof ch)) s->freq_mhz = chan_freq(atoi(ch));
 }
 
 static void signal_ap(const char *ifname, const char *peer, wifi_signal_t *s) {
     char sock[NET_PATH_MAX], st[4096], arp[4096], mac[18] = "";
     sys_sockets_dir(sock, sizeof sock);
-    const char *sta[] = { TG_WIFI_HOSTAPD_CLI, "-p", sock, "-i", ifname, "all_sta", NULL };
-    const char *status[] = { TG_WIFI_HOSTAPD_CLI, "-p", sock, "-i", ifname, "status", NULL };
+    const char *sta[] = { TG_WIFI_HOSTAPD_CLI, "-p", sock, "-s", sock, "-i", ifname, "all_sta", NULL };
+    const char *status[] = { TG_WIFI_HOSTAPD_CLI, "-p", sock, "-s", sock, "-i", ifname, "status", NULL };
     if (peer && *peer) {
         read_file(TG_WIFI_PROC_ARP, arp, sizeof arp);
         if (!mac_of_ip(arp, peer, mac)) mac[0] = 0;
@@ -156,8 +183,8 @@ static void signal_ap(const char *ifname, const char *peer, wifi_signal_t *s) {
 static void signal_join(const char *ifname, wifi_signal_t *s) {
     char sock[NET_PATH_MAX], st[2048];
     sys_sockets_dir(sock, sizeof sock);
-    const char *poll[] = { TG_WIFI_WPA_CLI, "-p", sock, "-i", ifname, "signal_poll", NULL };
-    const char *status[] = { TG_WIFI_WPA_CLI, "-p", sock, "-i", ifname, "status", NULL };
+    const char *poll[] = { TG_WIFI_WPA_CLI, "-p", sock, "-s", sock, "-i", ifname, "signal_poll", NULL };
+    const char *status[] = { TG_WIFI_WPA_CLI, "-p", sock, "-s", sock, "-i", ifname, "status", NULL };
     if (sys_run(poll, TG_WIFI_SIGNAL_MS, st, sizeof st) == 0) parse_poll(st, s);
     if (!s->freq_mhz && sys_run(status, TG_WIFI_SIGNAL_MS, st, sizeof st) == 0) {
         int f;
@@ -174,7 +201,7 @@ void wifi_signal(const char *mode, const char *ifname, const char *peer, wifi_si
         read_file(TG_WIFI_PROC_WIRELESS, wl, sizeof wl);
         parse_proc_wireless(wl, ifname, s);
     }
-    fill_freq_from_config(s, mode);
+    fill_freq_from_running(s, mode);
     band_of(s);
     if (!s->have_rssi) snprintf(s->error, sizeof s->error, "no signal reading");
 }

@@ -15,7 +15,9 @@
 #include "net_ask.h"
 #include "tg_contract.h"
 
-#define ASK_MS 40000
+/* the network program bounds `up` by TG_NETWORK_UP_MS itself: the margin lets it fail with its reason (and roll
+ * back) before it is told to stop */
+#define ASK_MS (TG_NETWORK_UP_MS + 5000)
 #define SIGNAL_MS 1500
 #define ARGS_MAX 6
 #define STOP_GRACE_MS 6000
@@ -138,11 +140,23 @@ int net_ask_up(const volatile sig_atomic_t *stop, net_link_t *link, char *err, s
     conf_value(out, "link", link->link, sizeof link->link);
     conf_value(out, "mode", link->mode, sizeof link->mode);
     link->changed = conf_value(out, "changed", v, sizeof v) && !strcmp(v, "1");
+    char pid[16] = "", start[32] = "";
+    if (conf_value(out, "pid", pid, sizeof pid) && conf_value(out, "start", start, sizeof start))
+        snprintf(link->holder, sizeof link->holder, "%s:%s", pid, start);
     if (!link->ip[0]) {
         snprintf(err, n, "the network program reported no address");
         return -1;
     }
     return 0;
+}
+
+int net_ask_release(const net_link_t *link) {
+    char out[OUT_MAX], arg[80], v[8];
+    if (!link->holder[0]) return -1;
+    snprintf(arg, sizeof arg, "--holder=%s", link->holder);
+    const char *args[] = { "down", arg, NULL };
+    if (ask_args(args, ASK_MS, NULL, out, sizeof out) != 0 || !conf_value(out, "changed", v, sizeof v)) return -1;
+    return !strcmp(v, "1");
 }
 
 void net_ask_down(void) {
