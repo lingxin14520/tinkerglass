@@ -37,6 +37,9 @@ the bridge through the control link (control 0), so the goggles must be in the t
 mode with the mods running; ADB is not needed. More → Screen Cast on the goggles starts the
 bridge too: a PC then has 30 s to connect.
 
+`--tcp` listens on 127.0.0.1 only, but every program and every user account on this computer
+that connects to the port gets the video; on a shared computer use ffplay, `--out` or `--stdout`.
+
 `--source=drone` takes `--scale` (1: 1440x1080, 2: 720x540, the default, 4: 360x270) and `--fps`
 (default 30, 1 to `limits.screencast_fps_max`, at most the source's rate); the bridge answers
 INFO only after the first frame is in, so it carries the real size, and ends the session with
@@ -154,8 +157,10 @@ binary by its real path (not `/proc/self/exe`, which would rename the process `e
 - **The bridge** connects only once a PC has said HELO and disconnects when the PC goes. It
   takes the USB video interface through `device/lib/usbvideo` (shared with PC Display), which
   holds `run/video.lock`: one program at a time. A newer Screen Cast bridge replaces an older
-  one; while PC Display has the interface the bridge exits with "the USB video interface is in
-  use by pcdisplay (pid N): close it first", and the PC shows that line.
+  one: it signals the holder only after checking that the pid and start time written in the lock
+  name a live process running the Screen Cast bridge binary, so a stale or reused pid is never
+  signalled. While PC Display has the interface the bridge exits with "the USB video interface
+  is in use by pcdisplay (pid N, start T): close it first", and the PC shows that line.
 - **The liveview source** (`bridge/liveview.c`) subscribes to the media data channel of the phone
   app's liveview (`zv900_app_liveview_chn`, registration values under `liveview` in
   `contract/device.json`) through DJI's own client libraries, loaded at run time from
@@ -179,14 +184,18 @@ binary by its real path (not `/proc/self/exe`, which would rename the process `e
 The link is the [Network mod](../network/README.md)'s (Screen Cast requires it). When its link is
 up, or its mode is `ap` or `join`, the menu entry asks it for the link (`network up`, which waits
 for the address) and serves the same protocol as over USB (the wire format below, no new records)
-on TCP port `port` (47800) instead of the USB interface. Choosing the menu entry again stops the
-bridge. `tg screencast` without `--host` or `--discover` always starts the bridge for USB (`usb`).
-The settings `port`, `discovery`, `discovery_port` and `leave_up` are live: a running bridge
-reads them again each second and moves, opens or closes its listeners (sessions already open go on).
+on TCP port `port` (47800) of the link's address instead of the USB interface. Choosing the menu
+entry again stops the bridge. After 30 minutes without a casting PC or a discovery request on the
+link the bridge exits. `tg screencast` without `--host` or `--discover` always starts the bridge
+for USB (`usb`). The settings `port`, `discovery`, `discovery_port` and `leave_up` are live: a
+running bridge reads them again each second and moves, opens or closes its listeners (sessions
+already open go on).
 
 When the bridge stops, a link that was already up is never taken down. A link it brought up itself
 follows `leave_up`: `auto` (the default) leaves a joined network up and takes a hotspot down, `on`
-leaves it, `off` takes it down. The second menu entry, **Stop Screen Cast and network** (also
+leaves it, `off` takes it down; and only while that link is still the one it got (`network down
+--holder=`): a link the user took down and brought up again meanwhile stays up. The second menu
+entry, **Stop Screen Cast and network** (also
 `tg screencast stop`), runs `screencast_bridge stop`: a running bridge is asked to exit (it ends its
 streams and releases the encoder and DJI's channels), then `network down` runs, whether or not Screen
 Cast brought the link up. It starts nothing. `tg stop` ends Screen Cast and the link too (tgd stops
@@ -213,16 +222,23 @@ browser on the network watches the bridge's own page (below).
   hardware an idle bridge received nothing for over a minute while unicast still worked). So after
   1 s without an answer the PC sends the request to each address of its networks of up to 1024
   addresses (/22), nearest to its own first, 160 a second; a frame to the goggles' own address
-  wakes the chip. That takes up to about 9 s on a /22; `--host=ADDRESS` skips it.
+  wakes the chip. That takes up to about 9 s on a /22; `--host=ADDRESS` skips it. A
+  `discovery_port` other than 47801 needs `--discover --discovery-port=PORT`. The PC takes only a
+  reply whose address is the one it came from, so a responder cannot point it at another host.
 - **Raw NV12 is limited**: 720x540 at 30 fps is about 125 Mbit/s, which Wi-Fi 4 does not carry.
   Over the network the bridge refuses `--scale=1` and `--scale=2` with "NV12 over the network
   needs --scale=4" (360x270, about 31 Mbit/s). The H.264 liveview (20 Mbit/s at most) is the default.
 - **Security**: the stream, the browser viewer and `POST /control` have no authentication; only
   HTTPS (below) is encrypted. Anyone on the network can watch, change the encoder or stop the
   bridge. Change the hotspot's default password, or use `join` on a network you trust.
+  The listeners and discovery serve only the Network mod's link, not other interfaces of the goggles.
 - **One stream at a time**, across every way of watching: a second browser, or a PC running `tg screencast`
   while a browser watches, is refused with "another PC is already casting: one at a time" (a lock in the run
   directory). Each connection, `/status` and `/ping` included, is a process of its own; at most 4 run at once.
+- **Ownership is lost on a crash**: the Network mod has a link up and its holder running before the
+  bridge reads `changed=1`. A bridge killed in that window (or later, by SIGKILL) never releases
+  the link, and the next bridge sees it as already up (`changed=0`) and leaves it up when it stops:
+  take it down with More → Network or `network down`.
 - Host tests: `test/net.test.ts` (discovery and the listener), `test/net_client.test.ts` (the PC
   side), `test/net_ask.test.ts` (asking the Network mod for the link and its signal, and Screen
   Cast's own settings, against the network program).

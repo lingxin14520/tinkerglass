@@ -38,9 +38,14 @@ typedef struct {
     void (*down)(void);
     /* 1 while the link holds for c; 0 with the reason why it no longer does */
     int (*alive)(const net_cfg_t *c, char *why, size_t n);
+    /* the interface a holder that died without its teardown had configured (the state file's record): the
+     * next down resets it like its own, with the same check for another owner (DJI's Wi-Fi) */
+    void (*adopt)(const char *ifname);
 } net_link_t;
 
 const net_link_t *link_of(net_mode_t mode);
+/* the link of that name (the state file's link=), or NULL */
+const net_link_t *link_named(const char *name);
 /* every link down, also what an earlier run left; idempotent */
 void links_down(void);
 const char *mode_name(net_mode_t mode);
@@ -92,7 +97,7 @@ pid_t proc_find(const char *comm);
 /* start time of pid (clock ticks since boot) in the /proc directory proc; 0 when it is gone */
 unsigned long long proc_start(const char *proc, pid_t pid);
 int daemon_alive(const char *comm);
-void daemon_record(const char *comm);
+int daemon_start(const char *comm, const char *const argv[], char *err, size_t n);
 void daemon_pidfile(char *out, size_t n, const char *comm);
 /* stops our daemons (by pidfile, proved by name, start time and config); how many were ours */
 int daemons_stop(int ms);
@@ -111,12 +116,15 @@ void iface_reset(const char *ifname);
 int wifi_up(const net_cfg_t *c, const volatile sig_atomic_t *stop, net_addr_t *a, char *err, size_t n);
 void wifi_down(void);
 int wifi_alive(const net_cfg_t *c, char *why, size_t n);
+void wifi_adopt(const char *ifname);
 
 /* wifi_ap.c, wifi_join.c: a->ifname is set; they set a->ip */
 int ap_up(const net_cfg_t *c, net_addr_t *a, char *err, size_t n);
 int join_up(const net_cfg_t *c, net_addr_t *a, char *err, size_t n);
-/* the frequency (MHz) wpa_supplicant reports the join on, 0 when it reports none */
-int join_freq(const char *ifname);
+int join_keep(void);
+/* the frequency (MHz) wpa_supplicant reports the join on, 0 when it reports none; lo and hi: the channel it
+ * occupies (its width around its centre, signal_poll), else 20 MHz around it */
+int join_freq(const char *ifname, int *lo, int *hi);
 
 /* wifi_band.c: the band setting as frequencies */
 #define WIFI_FREQS_MAX 32
@@ -125,14 +133,16 @@ int band_parse(const char *s, wifi_band_t *out);
 /* the frequencies (MHz) band b allows; 0 for auto (no restriction) */
 int band_freqs(wifi_band_t b, int out[WIFI_FREQS_MAX]);
 int band_allows(wifi_band_t b, int mhz);
+int band_allows_span(wifi_band_t b, int mhz, int hi);
 /* "5 GHz channels 36 to 48 (5180 to 5240 MHz)" */
 const char *band_text(wifi_band_t b);
 /* the allowed frequencies separated by sep; 0 chars for auto */
 int band_list(wifi_band_t b, char sep, char *out, size_t n);
 int chan_freq(int channel);
 int freq_chan(int mhz);
-/* why mhz is a bad place near an O3 air unit (2.4 GHz uplink, 5.725 to 5.850 GHz video), or NULL */
-const char *band_warning(int mhz, char *out, size_t n);
+/* why a channel from lo to hi MHz is a bad place near an O3 air unit (2.4 GHz uplink, 5.725 to 5.850 GHz video),
+ * or NULL */
+const char *band_warning(int lo, int hi, char *out, size_t n);
 /* -1 with the reason when `wpa_cli scan_results` shows c->ssid only on channels its band does not allow; else 0 */
 int band_seen(const net_cfg_t *c, const char *scan_results, char *err, size_t n);
 
@@ -141,6 +151,7 @@ typedef struct {
     char band[4];
     int channel;
     int freq_mhz;
+    int lo_mhz, hi_mhz;         /* the occupied channel; 0 when unknown (20 MHz around freq_mhz) */
     int rssi;
     int have_rssi;
     int link_mbps;
@@ -148,9 +159,12 @@ typedef struct {
 } wifi_signal_t;
 /* mode ap: the station at peer (an IPv4 address, through the ARP table), else the weakest; join: the access point */
 void wifi_signal(const char *mode, const char *ifname, const char *peer, wifi_signal_t *s);
+/* signal_poll's FREQUENCY, WIDTH ("80 MHz", "20 MHz (no HT)") and CENTER_FRQ1/2: 0 without a frequency */
+int poll_span(const char *text, int *mhz, int *lo, int *hi);
 
 /* wifi_dhcp.c: udhcpc runs this program as its script: the exit status for the event in argv[1], or -1
- * when it is none */
+ * when it is none. The lease it got, in the run dir: "<interface> <address> <seconds> <sys_ms() then>". */
+#define DHCP_LEASE_FILE "dhcp.lease"
 int wifi_dhcp_event(int argc, char **argv);
 
 #endif
