@@ -34,7 +34,7 @@
   "config": {
     "port": { "type": "string", "label": "Stream port", "default": "47800", "live": true, "help": "TCP port of the stream on the network, 1 to 65535." },
     "discovery": { "type": "bool", "label": "Answer discovery", "default": true, "live": true, "help": "Answers the PC's UDP discovery request so tg screencast --discover finds the goggles." },
-    "discovery_port": { "type": "string", "label": "Discovery port", "default": "47801", "live": true, "help": "UDP port, 1 to 65535." },
+    "discovery_port": { "type": "string", "label": "Discovery port", "default": "47801", "live": true, "help": "UDP port, 1 to 65535. Any other than 47801 needs tg screencast --discover --discovery-port=PORT." },
     "leave_up": { "type": "enum", "label": "Leave the network up", "default": "auto", "options": ["auto", "on", "off"], "live": true, "help": "When Screen Cast stops, for a link it brought up itself (a link that was up already is never taken down). auto: a joined network stays up, a hotspot goes down. on: stays up. off: goes down." }
   },
   "web": { "panel": "web/Panel.svelte" }
