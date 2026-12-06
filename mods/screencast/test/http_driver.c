@@ -123,7 +123,7 @@ int main(void) {
     CHECK(net_addr_local(ip("172.16.0.1")) && net_addr_local(ip("172.31.255.255")) && net_addr_local(ip("169.254.1.1")));
     CHECK(!net_addr_local(ip("172.15.0.1")) && !net_addr_local(ip("172.32.0.1")) && !net_addr_local(ip("8.8.8.8")));
     CHECK(!net_addr_local(ip("192.169.0.1")) && !net_addr_local(ip("169.255.0.1")) && !net_addr_local(ip("100.64.0.1")));
-    int ls = net_listen(0, NULL, 0);
+    int ls = net_listen("127.0.0.1", 0, NULL, 0);
     CHECK(ls >= 0);
     struct sockaddr_in a;
     socklen_t al = sizeof a;

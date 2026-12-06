@@ -5,7 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-int net_listen(int port, char *err, size_t n);
+/* ip: the dotted address to listen on, so other interfaces do not reach the stream; NULL: all */
+int net_listen(const char *ip, int port, char *err, size_t n);
 int net_accept(int ls);
 /* a small send buffer, so a slow link backs up into the bridge (which drops to the next key frame) and not into the kernel */
 void net_set_sndbuf(int fd, int bytes);
@@ -13,7 +14,10 @@ void net_set_sndbuf(int fd, int bytes);
 int net_peer_local(int fd);
 /* the same for an IPv4 address in host byte order */
 int net_addr_local(uint32_t ip);
+/* on all addresses: a directed broadcast reaches only a socket bound to the wildcard */
 int net_discovery_open(int udp_port, char *err, size_t n);
-void net_discovery_handle(int fd, int tcp_port);
+/* answers the requests waiting on fd that arrived on interface ifindex (0: any); the number of well-formed
+ * requests from there */
+int net_discovery_handle(int fd, int tcp_port, unsigned ifindex);
 
 #endif

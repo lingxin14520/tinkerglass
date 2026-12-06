@@ -82,6 +82,7 @@ A mod needs code inside the stock UI or a program (or both). Modules whose id st
   `bearssl` (TLS: `tg dev build` downloads the pinned BearSSL release named in
   `device/lib/bearssl/bearssl.json`, checks its sha256 and compiles it, so nothing of it is in git; the
   linker keeps what the program calls, about 64 KB for Screen Cast's TLS 1.2 server).
+  `use` is for programs (`build.bins`); a preload cannot have it.
 - `data` slots appear as uploads in the app and land in `/data/vendor/tinkerglass/data/<id>/<file>`.
 - In the More menu the mods' entries come first, by `priority` (lower = higher up), and DJI's own entries (Wireless Streaming) after them.
 - Menu entries start `mods/<id>/bin/<run>` with fork/exec (no shell), in their own session,
