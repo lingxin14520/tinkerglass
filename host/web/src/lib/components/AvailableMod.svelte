@@ -2,11 +2,11 @@
   import type { Snippet } from "svelte";
   import { authorNames, modMaturity, type Manifest } from "#core/manifest.ts";
   import { modReleaseUrl, type ModSource } from "#core/mod-source.ts";
-  import { isGitHubSource, safeModLink, spdxLicenseUrl } from "#web/mod-catalog.ts";
+  import { isGitHubSource, safeModLink } from "#web/mod-catalog.ts";
   import Icon, { type IconName } from "./Icon.svelte";
   import ModStats from "./ModStats.svelte";
 
-  let { id, manifest, version, source, tag, versions = [], onversion, stars = null, downloads = null, yanked, local = false, selected = false, disabled = false, onselect, children }: {
+  let { id, manifest, version, source, tag, versions = [], onversion, stars = null, downloads = null, yanked, local = false, selected = false, disabled = false, onselect, detailHref, children }: {
     id: string;
     manifest?: Manifest;
     version?: string;
@@ -21,6 +21,7 @@
     selected?: boolean;
     disabled?: boolean;
     onselect?: () => void;
+    detailHref?: string;
     children?: Snippet;
   } = $props();
 
@@ -29,9 +30,6 @@
   const sourceUrl = $derived(source?.url ?? safeModLink(manifest?.links?.source));
   const github = $derived(isGitHubSource(source, sourceUrl));
   const displayVersion = $derived(version ?? manifest?.version);
-  const requirements = $derived(manifest?.schema === 3 ? Object.entries(manifest.requires ?? {}) : []);
-  const conflicts = $derived(manifest?.schema === 3 ? Object.entries(manifest.conflicts ?? {}) : []);
-  const licenseUrl = $derived(manifest?.license ? spdxLicenseUrl(manifest.license) : null);
 </script>
 
 <article class="available" class:selected>
@@ -39,7 +37,8 @@
     <span class="mod-icon"><Icon name={icon} size={22} /></span>
     <div class="heading">
       <span class="origin" class:local>{local ? "Local" : "Remote"}</span>
-      <h3>{name}</h3>
+      <h3>{#if detailHref}<a href={detailHref} target={onselect ? "_blank" : undefined}
+        rel={onselect ? "noopener" : undefined} aria-label={onselect ? `${name} details (opens in a new tab)` : undefined}>{name}</a>{:else}{name}{/if}</h3>
     </div>
     {#if onselect}
       <label class="select">
@@ -77,25 +76,6 @@
 
   {#if yanked}<p class="yanked" role="alert">Yanked: {yanked}</p>{/if}
 
-  <details class="details">
-    <summary>Details</summary>
-    <div class="detail-body">
-      {#if manifest?.description}<p>{manifest.description}</p>{/if}
-      <dl>
-        <div><dt>Mod ID</dt><dd><code>{id}</code></dd></div>
-        {#if manifest?.authors?.length}<div><dt>Authors</dt><dd>{authorNames(manifest).join(", ")}</dd></div>{/if}
-        {#if manifest?.license}
-          <div><dt>License</dt><dd>{#if licenseUrl}<a href={licenseUrl}>{manifest.license}</a>{:else}{manifest.license}{/if}</dd></div>
-        {/if}
-        {#if manifest?.schema === 3}<div><dt>tinkerglass</dt><dd><code>{manifest.tinkerglass}</code></dd></div>{/if}
-        {#if manifest?.firmware?.length}<div><dt>Tested firmware</dt><dd>{manifest.firmware.join(", ")}</dd></div>{/if}
-        {#if requirements.length}<div><dt>Requires</dt><dd>{requirements.map(([mod, range]) => `${mod} ${range}`).join(", ")}</dd></div>{/if}
-        {#if conflicts.length}<div><dt>Conflicts</dt><dd>{conflicts.map(([mod, range]) => `${mod} ${range}`).join(", ")}</dd></div>{/if}
-        {#if manifest?.capabilities?.length}<div><dt>Declared behavior</dt><dd>{manifest.capabilities.join("; ")}</dd></div>{/if}
-      </dl>
-    </div>
-  </details>
-
   {@render children?.()}
 </article>
 
@@ -116,6 +96,8 @@
     font-size: 10px; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase; }
   .origin.local { background: var(--accent-soft); color: var(--accent); }
   h3 { font-size: 17px; }
+  h3 a { color: inherit; text-decoration: none; }
+  h3 a:hover { color: var(--accent); text-decoration: underline; }
   .summary { color: var(--muted); line-height: 1.5; }
   .byline { color: var(--muted); font-size: 13px; margin-top: -6px; }
   .version { display: grid; gap: 5px; font-size: 13px; font-weight: 620; }
@@ -124,13 +106,6 @@
   .link { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--accent); }
   .link:hover { text-decoration: underline; }
   .yanked { padding: 10px 12px; border-radius: var(--r-sm); background: var(--bad-soft); color: var(--bad); font-size: 13px; }
-  .details { border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
-  .details summary { color: var(--muted); }
-  .detail-body { display: grid; gap: 10px; padding-top: 10px; }
-  dl { display: grid; gap: 6px; margin: 0; }
-  dl div { display: grid; grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1fr); gap: 8px; }
-  dt { color: var(--muted); }
-  dd { margin: 0; }
   @media (max-width: 600px) {
     .available { padding: 16px; }
   }

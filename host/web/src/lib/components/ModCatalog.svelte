@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { resolve } from "$app/paths";
   import { app } from "#web/app.svelte.ts";
   import type { Manifest, ModMaturity } from "#core/manifest.ts";
   import { listKnownMods, type KnownMod } from "#web/mod-proxy.ts";
   import { catalogReleases, compatibleManifest, compatibleReleases, filterMods, type ListedMod } from "#web/mod-catalog.ts";
   import AvailableMod from "./AvailableMod.svelte";
 
-  type LocalMod = { id: string; manifest?: Manifest };
+  type LocalMod = { id: string; directory: string; manifest?: Manifest };
   let { onselect, onversion, selectedTags = {}, disabled = false, selected = [], revision = 0, locals = [], selectedLocal = [], onselectLocal }: {
     onselect?: (url: string, tag: string) => void; onversion?: (url: string, tag: string) => void;
     selectedTags?: Record<string, string>; disabled?: boolean; selected?: string[]; revision?: number;
@@ -84,12 +85,14 @@
       <li>
         {#if item.kind === "local"}
           <AvailableMod id={item.mod.id} manifest={item.mod.manifest} local selected={selectedLocal.includes(item.mod.id)}
+            detailHref={resolve("/mod/local/[[dir]]", item.mod.directory ? { dir: encodeURIComponent(item.mod.directory) } : {})}
             {disabled} onselect={onselectLocal ? () => onselectLocal?.(item.mod.id) : undefined} />
         {:else}
           <AvailableMod id={item.mod.id} manifest={item.mod.manifest} source={item.mod.source}
             tag={item.mod.tag} stars={item.mod.stars} downloads={item.mod.downloads}
             versions={choices.filter((choice) => choice.source.url === item.mod.source.url)}
             onversion={(tag) => { tags = { ...tags, [item.mod.source.url]: tag }; onversion?.(item.mod.source.url, tag); }}
+            detailHref={resolve("/mod/[host]/[owner]/[repo]/[tag]", { host: new URL(item.mod.source.url).hostname, owner: item.mod.source.owner, repo: item.mod.source.repo, tag: item.mod.tag })}
             yanked={item.mod.yanked} selected={selected.includes(item.mod.source.url)} {disabled}
             onselect={onselect ? () => onselect?.(item.mod.source.url, item.mod.tag) : undefined}>
             {#if selected.includes(item.mod.source.url) && selectedTags[item.mod.source.url] && selectedTags[item.mod.source.url] !== item.mod.tag}

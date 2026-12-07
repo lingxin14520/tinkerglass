@@ -4,7 +4,7 @@ import type { ModSource } from "#core/mod-source.ts";
 import { rcompare, satisfies, valid } from "semver";
 
 export type ListedMod =
-  | { kind: "local"; mod: { id: string; manifest?: Manifest } }
+  | { kind: "local"; mod: { id: string; directory: string; manifest?: Manifest } }
   | { kind: "remote"; mod: KnownMod };
 
 export function compatibleManifest(manifest: Manifest, platformVersion: string): boolean {
