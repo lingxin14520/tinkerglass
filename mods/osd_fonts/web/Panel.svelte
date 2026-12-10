@@ -35,6 +35,14 @@
   let previewError = $state("");
   let gpreviewNote = $state("");
 
+  const PRESET_FONTS = [
+    { id: "orbitron", name: "科幻 HUD", en: "Orbitron HUD", file: "Orbitron-HUD.ttf" },
+    { id: "rajdhani", name: "竞速窄体", en: "Rajdhani Racing", file: "Rajdhani-Racing.ttf" },
+    { id: "jetbrains", name: "极客等宽", en: "JetBrains Mono", file: "JetBrainsMono-Bold.ttf" },
+    { id: "atkinson-bold", name: "极清粗体", en: "Atkinson Bold", file: "Atkinson-Bold.ttf" },
+    { id: "atkinson-mono", name: "易读等宽", en: "Atkinson Mono", file: "Atkinson-Mono.ttf" },
+  ] as const;
+
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   const SAMPLE = "ALT 32M  LQ 99  0.0V 99%";
@@ -136,6 +144,31 @@
     toasts.show(msg, "success");
   }
 
+  async function applyPreset(preset: (typeof PRESET_FONTS)[number], part: "overlay" | "goggles") {
+    if (!app.g) {
+      const msg = i18n.t("请先通过 USB 连接飞行眼镜后再应用字体。", "Connect the goggles over USB first.");
+      note = { part, text: msg, err: true };
+      toasts.show(msg, "error");
+      return;
+    }
+    working = `${part}:${preset.id}`;
+    note = { part: "", text: "", err: false };
+    try {
+      const res = await fetch(`/fonts/${preset.file}`);
+      if (!res.ok) throw new Error(i18n.t(`预设字体下载失败（HTTP ${res.status}）`, `Failed to load preset (${res.status})`));
+      const blob = await res.blob();
+      const file = new File([blob], preset.file, { type: "font/ttf" });
+      await (part === "overlay" ? convertOverlay(file) : convertGoggles(file));
+    } catch (e) {
+      const msg = errText(e);
+      note = { part, text: `${i18n.t("应用预设失败：", "Preset failed: ")}${msg}`, err: true };
+      app.error = msg;
+      toasts.show(note.text, "error");
+    } finally {
+      working = "";
+    }
+  }
+
   async function picked(el: HTMLInputElement, part: "overlay" | "goggles") {
     const f = el.files?.[0];
     el.value = "";
@@ -183,6 +216,16 @@
     {#if manifest.config?.icons?.help}<span class="small muted">{i18n.cfgHelp(manifest.config.icons.help)}</span>{/if}
   </div>
   <div class="field">
+    <span class="small label-txt">{i18n.t("内置精选字体（点一下直接刷入，无需找字体文件）", "Built-in preset fonts (one-click apply)")}</span>
+    <div class="preset-row">
+      {#each PRESET_FONTS as p (p.id)}
+        <button type="button" class="preset-btn" onclick={() => applyPreset(p, "overlay")} disabled={!!working || !!app.busy}>
+          {working === `overlay:${p.id}` ? i18n.t("写入中…", "Applying…") : i18n.t(p.name, p.en)}
+        </button>
+      {/each}
+    </div>
+  </div>
+  <div class="field">
     <span class="small label-txt">{i18n.t("上传自定义字体（.ttf / .otf）", "Your own typeface (.ttf, .otf)")}</span>
     <input bind:this={overlayInput} class="hidden-file" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf" onchange={(e) => picked(e.currentTarget, "overlay")} />
     <div class="row">
@@ -213,6 +256,16 @@
     {#if manifest.config?.goggles_font?.help}<span class="small muted">{i18n.cfgHelp(manifest.config.goggles_font.help)}</span>{/if}
   </div>
   <div class="field">
+    <span class="small label-txt">{i18n.t("内置精选状态字体（一键刷入眼镜）", "Built-in goggles readout fonts (one-click apply)")}</span>
+    <div class="preset-row">
+      {#each PRESET_FONTS as p (p.id)}
+        <button type="button" class="preset-btn" onclick={() => applyPreset(p, "goggles")} disabled={!!working || !!app.busy}>
+          {working === `goggles:${p.id}` ? i18n.t("写入中…", "Applying…") : i18n.t(p.name, p.en)}
+        </button>
+      {/each}
+    </div>
+  </div>
+  <div class="field">
     <span class="small label-txt">{i18n.t("上传眼镜状态字体（.ttf / .otf / .ofa）", "Your own typeface (.ttf, .otf or .ofa)")}</span>
     <input bind:this={gogglesInput} class="hidden-file" type="file" accept=".ttf,.otf,.ofa,.woff,.woff2,font/ttf,font/otf,application/octet-stream" onchange={(e) => picked(e.currentTarget, "goggles")} />
     <div class="row">
@@ -237,6 +290,21 @@
   h4 { margin: 6px 0 0; font-size: 0.96em; }
   label.small, .label-txt { display: grid; gap: 5px; font-weight: 600; }
   .hidden-file { display: none; }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .preset-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-alt, #f5f5f7);
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 560;
+    cursor: pointer;
+    transition: transform 0.16s cubic-bezier(0.23, 1, 0.32, 1), background-color 0.18s ease, border-color 0.18s ease;
+  }
+  .preset-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .preset-btn:active:not(:disabled) { transform: scale(0.96); }
+  .preset-btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .ok-txt { color: var(--ok); font-weight: 560; }
   .err-txt { color: var(--bad); font-weight: 560; }
 </style>
