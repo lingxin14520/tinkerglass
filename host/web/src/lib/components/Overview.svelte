@@ -77,14 +77,22 @@
         <div class="stack tight">
           <h2>{titles[phase]}</h2>
           <p class="muted">
-            {#if phase === "lost"}The page lost its connection to the goggles (the cable, the USB port,
-            or another program took them over). The mods keep running on them, and this page picks
-            them up again by itself once they are back.
-            {:else if phase === "running" && app.finalCheck}Find them in the goggles' menu. For about half a minute they are being watched; if they crash, {app.op?.kind === "update" ? "the previous version comes back by itself" : "the goggles go back to their normal menu"}.
-            {:else if phase === "running"}Find them in the goggles' menu{s?.ram ? " until the goggles restart (this is a try)" : app.bootState === "on" ? ", now and after every power-on" : " until you switch the goggles off"}.
-            {:else if phase === "starting"}The goggles' menu is restarting with the mods.
-            {:else if phase === "paused"}Start at power-on is set to never (<code>tg boot never</code>): no mods start, here or at power-on.
-            {:else}The goggles show their normal menu. Start the mods to use them.{/if}
+            {#if phase === "lost"}
+              {i18n.t("USB 连接已断开（数据线松动或被其他程序占用）。眼镜上的模组仍在运行，重新连上后本页会自动恢复。", "The page lost its connection to the goggles. The mods keep running and this page picks them up once they are back.")}
+            {:else if phase === "running" && app.finalCheck}
+              {i18n.t("模组已在眼镜菜单中生效，正在进行约半分钟的健康监测；若异常将自动回退原厂菜单。", "Find them in the goggles' menu. They are being watched for half a minute; on crash they roll back automatically.")}
+            {:else if phase === "running"}
+              {i18n.t(
+                s?.ram ? "已在眼镜菜单中生效（本次为内存试跑，重启眼镜后自动恢复原厂）。" : app.bootState === "on" ? "已在眼镜菜单中生效，且已开启开机自启。" : "已在眼镜菜单中生效，本次开机内有效。",
+                "Find them in the goggles' menu.",
+              )}
+            {:else if phase === "starting"}
+              {i18n.t("正在重启眼镜界面并加载模组…", "The goggles' menu is restarting with the mods.")}
+            {:else if phase === "paused"}
+              {i18n.t("开机自启已设为禁用，当前不会自动加载模组。", "Start at power-on is set to never.")}
+            {:else}
+              {i18n.t("眼镜当前处于原厂界面，点击「启动模组」即可加载。", "The goggles show their normal menu. Start the mods to use them.")}
+            {/if}
           </p>
         </div>
       </div>
@@ -103,27 +111,24 @@
     </div>
     {#if app.finalCheck && app.progress}<Working slim />{/if}
     <div class="chips">
-      <span class="chip" class:warn={!fwOk}><Icon name={fwOk ? "check" : "alert"} size={15} /> Firmware {app.fw?.version ?? "unknown"}{fwOk ? "" : " · untested"}</span>
-      <span class="chip"><Icon name="chip" size={15} /> tinkerglass {s?.version ?? ""}{s?.ram ? " · try" : ""}</span>
+      <span class="chip" class:warn={!fwOk}><Icon name={fwOk ? "check" : "alert"} size={15} /> {i18n.t("固件", "Firmware")} {app.fw?.version ?? i18n.t("未知", "unknown")}{fwOk ? "" : i18n.t(" · 未验证", " · untested")}</span>
+      <span class="chip"><Icon name="chip" size={15} /> tinkerglass {s?.version ?? ""}{s?.ram ? i18n.t(" · 试跑", " · try") : ""}</span>
       {#if s?.battery}
         {@const b = s.battery}
         {@const temp = (b.temp_c10 / 10).toFixed(1)}
         <span class="chip" class:warn={b.soc <= 15 && !b.charging}
-          title="The goggles' own battery: {b.soc} %{b.charging ? ", charging" : ""}, {temp} °C (the pack's MCU report)"><Icon name={b.charging ? "bolt" : "goggles"} size={15} /> {b.soc} %{b.charging ? " · charging" : ""}</span>
+          title={i18n.t(`眼镜电量：${b.soc}%，温度 ${temp}°C`, `Battery: ${b.soc}%, ${temp}°C`)}><Icon name={b.charging ? "bolt" : "goggles"} size={15} /> {b.soc}%{b.charging ? i18n.t(" · 充电中", " · charging") : ""}</span>
       {/if}
       {#if sd}
         {@const low = sd.freeKb < sd.totalKb * 0.05}
-        <span class="chip" class:warn={low} title="SD card: {formatKb(sd.freeKb)} free of {formatKb(sd.totalKb)}"><Icon name={low ? "alert" : "check"} size={15} /> SD {formatKb(sd.freeKb)} free</span>
+        <span class="chip" class:warn={low}><Icon name={low ? "alert" : "check"} size={15} /> SD {i18n.t("剩余", "free")} {formatKb(sd.freeKb)}</span>
       {/if}
-      <span class="chip conn" class:warn={app.lost}
-        title={app.lost ? "No answer right now: the cable, this computer's USB port or another program on it. Nothing on the goggles changes."
-          : app.link ? "Over the control link: no ADB in use" : "Over ADB"}>
-        <Icon name={app.lost ? "unlink" : "plug"} size={15} /> USB{app.lost ? " · no answer" : app.dev ? " · ADB" : ""}
-        <button class="link" onclick={app.disconnect} disabled={!!app.busy}
-          title="Lets go of USB/ADB so other programs can use the goggles. Nothing on them changes.">Disconnect</button></span>
+      <span class="chip conn" class:warn={app.lost}>
+        <Icon name={app.lost ? "unlink" : "plug"} size={15} /> USB{app.lost ? i18n.t(" · 无响应", " · no answer") : app.dev ? " · ADB" : ""}
+        <button class="link" onclick={app.disconnect} disabled={!!app.busy}>{i18n.t("断开", "Disconnect")}</button></span>
       {#if app.usbStock}
-        <span class="chip warn" title="PC apps (eyepiece-pc, the PC Display panel) need the tinkerglass USB mode. A power-on start enters it by itself; this does it now, until the goggles restart."><Icon name="alert" size={15} /> DJI USB mode
-          <button class="link" onclick={app.switchUsb} disabled={!!app.busy}>Switch for PC apps</button></span>
+        <span class="chip warn"><Icon name="alert" size={15} /> {i18n.t("DJI 原厂 USB 模式", "DJI USB mode")}
+          <button class="link" onclick={app.switchUsb} disabled={!!app.busy}>{i18n.t("切换为电脑投屏模式", "Switch for PC apps")}</button></span>
       {/if}
     </div>
     <BootStart />
@@ -198,7 +203,7 @@
             {/each}
           </div>
           <button class="add-mods" onclick={() => (app.screen = "install")} disabled={!!app.busy}>
-            <Icon name="puzzle" size={17} /> Add or remove mods
+            <Icon name="puzzle" size={17} /> {i18n.t("添加或移除模组", "Add or remove mods")}
           </button>
         </aside>
         <div class="mods-detail">
@@ -227,24 +232,24 @@
       <div class="card">
         <div class="row between">
           <div class="stack tight">
-            <h3>Developer mode</h3>
-            <p class="muted small">A root terminal, the goggles' screen with remote buttons, raw status, experimental mods.</p>
+            <h3>{i18n.t("开发者模式", "Developer mode")}</h3>
+            <p class="muted small">{i18n.t("开启 Root 终端、眼镜远程画面与按键控制、原始状态及实验性模组。", "A root terminal, the goggles' screen with remote buttons, raw status, experimental mods.")}</p>
           </div>
-          <label class="switch"><input type="checkbox" role="switch" checked={app.devMode} onchange={(e) => app.setDevMode(e.currentTarget.checked)} /> <span class="small">{app.devMode ? "On" : "Off"}</span></label>
+          <label class="switch"><input type="checkbox" role="switch" checked={app.devMode} onchange={(e) => app.setDevMode(e.currentTarget.checked)} /> <span class="small">{app.devMode ? i18n.t("开", "On") : i18n.t("关", "Off")}</span></label>
         </div>
       </div>
       {#if app.devMode}<Developer />{/if}
       <SystemStats {info} />
       <div class="card danger-zone">
-        <h3>Uninstall</h3>
-        <p class="muted small">Removes tinkerglass from the goggles and brings back their normal menu. Settings and pictures stay unless you remove them too.</p>
+        <h3>{i18n.t("卸载 tinkerglass", "Uninstall")}</h3>
+        <p class="muted small">{i18n.t("从眼镜移除 tinkerglass 并完全恢复原厂菜单，可选择是否保留个人配置与背景图。", "Removes tinkerglass from the goggles and brings back their normal menu.")}</p>
         {#if !confirmRemove}
-          <div><button class="danger" onclick={() => (confirmRemove = true)} disabled={!!app.busy}><Icon name="trash" size={18} /> Uninstall…</button></div>
+          <div><button class="danger" onclick={() => (confirmRemove = true)} disabled={!!app.busy}><Icon name="trash" size={18} /> {i18n.t("卸载…", "Uninstall…")}</button></div>
         {:else}
           <div class="row">
-            <button class="danger" onclick={() => app.remove(false)} disabled={!!app.busy}>Uninstall, keep settings</button>
-            <button class="danger" onclick={() => app.remove(true)} disabled={!!app.busy}>Uninstall and remove settings</button>
-            <button class="ghost" onclick={() => (confirmRemove = false)}>Cancel</button>
+            <button class="danger" onclick={() => app.remove(false)} disabled={!!app.busy}>{i18n.t("卸载（保留设置）", "Uninstall, keep settings")}</button>
+            <button class="danger" onclick={() => app.remove(true)} disabled={!!app.busy}>{i18n.t("彻底卸载并清除设置", "Uninstall and remove settings")}</button>
+            <button class="ghost" onclick={() => (confirmRemove = false)}>{i18n.t("取消", "Cancel")}</button>
           </div>
         {/if}
       </div>

@@ -3,6 +3,7 @@
   // when it turns itself off, the last boot and the failed-start counter. The text is
   // host/core's (the CLI prints the same). It sits inside the status card ("Mods are running").
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import { bootStartNote, bootStartPause, lastBoot, stateUnreadable } from "#core/bootstart.ts";
   import Icon from "./Icon.svelte";
 
@@ -37,13 +38,13 @@
     <div class="title">
       <span class="ico"><Icon name="power" size={22} /></span>
       <div class="stack tight">
-        <h3>Start at power-on</h3>
+        <h3>{i18n.t("开机自动启动模组", "Start at power-on")}</h3>
         <span class="small muted">
-          {#if bs === "unavailable"}Not possible on firmware {app.fw?.version ?? "unknown"}: start the mods from this app after each power-on.
-          {:else if bs === "on"}On: {note.what.replace(/^The mods/, "the mods")}
-          {:else if bs === "unknown"}Unknown: the goggles don't let this connection read it ({stateUnreadable(s)}).
-          {:else if bs === "paused"}Turned itself off. It stays off until you turn it on again.
-          {:else}Off: after a power-off the goggles start as usual, without mods, until you start them here.{/if}
+          {#if bs === "unavailable"}{i18n.t(`固件 ${app.fw?.version ?? "未知"} 暂不支持开机自启，请每次开机后在本控制台启动。`, `Not possible on firmware ${app.fw?.version ?? "unknown"}.`)}
+          {:else if bs === "on"}{i18n.t("已开启：眼镜开机后自动加载模组（长按 BACK 开机可临时跳过）。", `On: ${note.what}`)}
+          {:else if bs === "unknown"}{i18n.t(`无法读取当前状态（${stateUnreadable(s)}）。`, `Unknown (${stateUnreadable(s)}).`)}
+          {:else if bs === "paused"}{i18n.t("已自动暂停，请确认模组正常后再重新开启。", "Turned itself off. It stays off until you turn it on again.")}
+          {:else}{i18n.t("已关闭：眼镜重启后默认进入原厂界面，需要时在本控制台手动启动。", "Off: after a power-off the goggles start as usual, without mods.")}{/if}
         </span>
       </div>
     </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import Connect from "#web/components/Connect.svelte";
   import FirmwareDialog from "#web/components/FirmwareDialog.svelte";
   import Icon from "#web/components/Icon.svelte";
@@ -18,15 +19,15 @@
     void import("#web/demo.ts").then((m) => m.demo(new URLSearchParams(location.search).get("demo") ?? ""));
 </script>
 
-<svelte:head><title>tinkerglass — app</title></svelte:head>
+<svelte:head><title>{i18n.t("tinkerglass — G3 控制台", "tinkerglass — app")}</title></svelte:head>
 
 <section class="wrap stack page">
   {#if app.error && app.screen !== "working"}
     <div class="note bad" role="alert">
       <Icon name="alert" />
-      <strong>Something went wrong</strong>
-      <Message text={app.error} />
-      <div><button class="link" onclick={() => (app.error = null)}>Dismiss</button></div>
+      <strong>{i18n.t("操作未完成", "Something went wrong")}</strong>
+      <Message text={i18n.err(app.error)} />
+      <div><button class="link" onclick={() => (app.error = null)}>{i18n.t("关闭", "Dismiss")}</button></div>
     </div>
   {/if}
 

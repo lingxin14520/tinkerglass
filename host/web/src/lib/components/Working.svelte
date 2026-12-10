@@ -4,6 +4,7 @@
   // The estimate is lib/progress.ts: measured where it can be, "estimating" where it can't.
   import { onDestroy } from "svelte";
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import { STEPS, estimate, formatRemaining } from "#web/progress.ts";
   import Icon from "./Icon.svelte";
 
@@ -23,14 +24,20 @@
   const left = $derived(formatRemaining(est?.remainingS ?? null));
   const R = 52, C = 2 * Math.PI * R;
   let showLog = $state(false);
-  const verb = $derived(({ try: "Trying", update: "Updating", install: "Installing", restart: "Restarting", save: "Applying" } as const)[app.op?.kind ?? "install"]);
+  const verb = $derived(({
+    try: i18n.t("正在试跑", "Trying"),
+    update: i18n.t("正在更新", "Updating"),
+    install: i18n.t("正在安装", "Installing"),
+    restart: i18n.t("正在重启", "Restarting"),
+    save: i18n.t("正在应用", "Applying"),
+  } as const)[app.op?.kind ?? "install"]);
 </script>
 
 {#if tl && est && slim}
   <div class="slim" role="status">
     <span class="spin"></span>
-    <span class="txt"><strong>Making sure the mods stay up</strong> <span class="muted">· {left ? `about ${left} left` : "estimating…"}</span></span>
-    <span class="muted small why">{app.op?.kind === "update" ? "If they crash in this time, the previous version comes back by itself." : "If they crash in this time, the goggles go back to their normal menu."}</span>
+    <span class="txt"><strong>{i18n.t("正在确认模组稳定运行", "Making sure the mods stay up")}</strong> <span class="muted">· {left ? i18n.t(`约剩 ${left}`, `about ${left} left`) : i18n.t("估算中…", "estimating…")}</span></span>
+    <span class="muted small why">{i18n.t("若期间出现异常，眼镜会自动回退到原厂菜单。", "If they crash in this time, the goggles go back to their normal menu.")}</span>
     <span class="bar-s"><span style="width: {Math.round(fraction * 100)}%"></span></span>
   </div>
 {:else if tl && est}

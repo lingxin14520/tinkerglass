@@ -3,6 +3,7 @@
   // one primary action. "Try" (until the goggles restart) is the secondary one, except on
   // PR previews, where it comes first.
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import { isCore, isExperimental, modMaturity, requiredIds, supportsFirmware, type Manifest } from "#core/mod/manifest.ts";
   import { device } from "#core/contract.ts";
   import { IS_DEV } from "#web/site.ts";
@@ -56,11 +57,12 @@
   {#if !reinstall}
     <div class="note warn" data-testid="experimental-warning">
       <Icon name="alert" />
-      <strong>Experimental software.</strong>
+      <strong>{i18n.t("实验性开源软件提示", "Experimental software.")}</strong>
       <span>
-        tinkerglass is early and not made or supported by DJI. It has been tested with firmware 01.00.1600
-        only. Installing it can have unexpected effects on your goggles, and you use it at your own risk. Any failure
-        falls back to the stock menu, and stock system files are never changed.
+        {i18n.t(
+          "tinkerglass 与大疆（DJI）无官方关联，已在 01.00.1600 固件通过验证。安装过程不会修改系统 /system 分区，如遇异常会自动回退原厂菜单。",
+          "tinkerglass is early and not made or supported by DJI. Stock system files are never changed and failures fall back to stock menu.",
+        )}
       </span>
     </div>
   {/if}
@@ -68,19 +70,18 @@
   <div class="card main">
     <div class="row between head">
       <div class="stack tight">
-        <span class="eyebrow">{reinstall ? "Your mods" : "Ready to install"}</span>
-        <h2>{reinstall ? "Choose your mods" : "Install tinkerglass"} <span class="ver">{app.bundle?.meta.version ?? ""}</span></h2>
+        <span class="eyebrow">{reinstall ? i18n.t("模组管理", "Your mods") : i18n.t("准备就绪", "Ready to install")}</span>
+        <h2>{reinstall ? i18n.t("选择要安装的模组", "Choose your mods") : i18n.t("安装 tinkerglass", "Install tinkerglass")} <span class="ver">{app.bundle?.meta.version ?? ""}</span></h2>
       </div>
-      {#if reinstall}<button class="ghost" onclick={() => (app.screen = "overview")} disabled={!!app.busy}>Cancel</button>{/if}
+      {#if reinstall}<button class="ghost" onclick={() => (app.screen = "overview")} disabled={!!app.busy}>{i18n.t("取消", "Cancel")}</button>{/if}
     </div>
     <p class="muted">
       {#if app.tryDefault}
-        {IS_DEV ? "This development build may be unstable." : "This is a preview of unreviewed code."} "Try" runs it until the goggles restart; nothing stays on them.
+        {i18n.t("「试跑」仅加载到内存，重启眼镜即恢复原厂，不留痕迹。", "Try runs it until the goggles restart; nothing stays on them.")}
       {:else if reinstall}
-        The goggles' menu restarts once with the new choice. Your settings stay.
+        {i18n.t("眼镜界面将按新选择重启一次，原有设置会被保留。", "The goggles' menu restarts once with the new choice. Your settings stay.")}
       {:else}
-        The mods start right away and appear in the goggles' menu. They run until you switch the goggles off; you can
-        make them start by themselves afterwards.
+        {i18n.t("安装后模组会立即生效并出现在眼镜菜单中；后续可随时开启开机自启。", "The mods start right away and appear in the goggles' menu.")}
       {/if}
     </p>
 
@@ -122,18 +123,18 @@
     {#if !app.legacy?.running}
     <div class="row actions">
       {#if app.tryDefault}
-        <button class="primary big" onclick={() => go(true)} disabled={blocked}><Icon name="play" /> Try until restart</button>
-        <button class="big" onclick={() => go(false)} disabled={blocked}>Install</button>
+        <button class="primary big" onclick={() => go(true)} disabled={blocked}><Icon name="play" /> {i18n.t("内存试跑（重启还原）", "Try until restart")}</button>
+        <button class="big" onclick={() => go(false)} disabled={blocked}>{i18n.t("永久安装", "Install")}</button>
       {:else}
         <button class="primary big" onclick={() => go(false)} disabled={blocked}>
-          <Icon name="download" /> {reinstall ? `Install ${selected} mod${selected === 1 ? "" : "s"}` : "Install"}
+          <Icon name="download" /> {reinstall ? i18n.t(`安装所选 ${selected} 个模组`, `Install ${selected} mod${selected === 1 ? "" : "s"}`) : i18n.t("一键安装", "Install")}
         </button>
         <!-- not when installed: a try would hide the installed mods until the next restart -->
-        {#if !reinstall}<button class="big ghost" onclick={() => go(true)} disabled={blocked}>Just try it (until restart)</button>{/if}
+        {#if !reinstall}<button class="big ghost" onclick={() => go(true)} disabled={blocked}>{i18n.t("仅内存试跑（重启还原）", "Just try it (until restart)")}</button>{/if}
       {/if}
     </div>
     {/if}
-    <p class="small muted">{selected - hidden} of {mods.length} selected. The display and menu services come with every install.</p>
+    <p class="small muted">{i18n.t(`已选 ${selected - hidden} / ${mods.length} 个模组（核心显示与菜单服务将随安装自动包含）。`, `${selected - hidden} of ${mods.length} selected. The display and menu services come with every install.`)}</p>
   </div>
 
   {#if app.lines.length}

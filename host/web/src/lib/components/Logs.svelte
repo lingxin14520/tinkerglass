@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import { devPath } from "#core/contract.ts";
   import { collectReport } from "#core/report.ts";
 
@@ -57,27 +58,27 @@
 <div class="card">
   <div class="row">
     <select id="log-source" bind:value={source} aria-label="Log">
-      <option value="tinkerglass">tinkerglass log</option>
-      <option value="bridge">PC Display bridge</option>
-      <option value="pc">this computer</option>
+      <option value="tinkerglass">{i18n.t("tinkerglass 运行日志", "tinkerglass log")}</option>
+      <option value="bridge">{i18n.t("电脑投屏桥接日志", "PC Display bridge")}</option>
+      <option value="pc">{i18n.t("本机控制台日志", "this computer")}</option>
     </select>
     {#if source === "tinkerglass"}
       <select id="log-comp" bind:value={comp} aria-label="Component">
-        <option value="all">all components</option>
+        <option value="all">{i18n.t("全部组件", "all components")}</option>
         {#each comps as c (c)}<option>{c}</option>{/each}
       </select>
       <select id="log-level" bind:value={level} aria-label="Level">
-        <option value="all">all levels</option>
-        <option value="warn">warnings and errors</option>
+        <option value="all">{i18n.t("全部级别", "all levels")}</option>
+        <option value="warn">{i18n.t("仅警告与错误", "warnings and errors")}</option>
       </select>
     {/if}
-    <label class="check small"><input type="checkbox" id="log-follow" bind:checked={follow} disabled={source === "pc"} /> follow</label>
-    <button onclick={load}>Reload</button>
+    <label class="check small"><input type="checkbox" id="log-follow" bind:checked={follow} disabled={source === "pc"} /> {i18n.t("自动刷新", "follow")}</label>
+    <button onclick={load}>{i18n.t("刷新", "Reload")}</button>
   </div>
-  <pre class="log">{shown.join("\n") || "(empty)"}</pre>
+  <pre class="log">{shown.join("\n") || i18n.t("（暂无日志）", "(empty)")}</pre>
   <div class="row">
-    <button onclick={copy}>{copied ? "Copied" : "Copy report"}</button>
-    <button onclick={download}>Download report</button>
-    <span class="small muted">The report has the status, the goggles' logs and this computer's log in full (all components and levels, not just what is shown here); it contains no serial numbers.</span>
+    <button onclick={copy}>{copied ? i18n.t("已复制", "Copied") : i18n.t("复制诊断报告", "Copy report")}</button>
+    <button onclick={download}>{i18n.t("下载诊断报告", "Download report")}</button>
+    <span class="small muted">{i18n.t("诊断报告包含眼镜与本机的完整日志，不含设备序列号。", "The report has full logs and contains no serial numbers.")}</span>
   </div>
 </div>

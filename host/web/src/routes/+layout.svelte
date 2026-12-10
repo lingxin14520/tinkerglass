@@ -93,34 +93,41 @@
   <div class="wrap foot">
     <div class="cols">
       <div class="col">
-        <h3>tinkerglass</h3>
+        <h3>{i18n.t("控制台导航", "tinkerglass")}</h3>
         <ul>
-          <li><a href={resolve("/app")}>App</a></li>
-          <li><a href={resolve("/mods")}>Mods</a></li>
-          <li><a href={resolve("/about")}>About, credits and licenses</a></li>
+          <li><a href={resolve("/app")}>{i18n.t("设备控制台", "App")}</a></li>
+          <li><a href={resolve("/console")}>{i18n.t("VR 操控与投屏", "VR & Cast")}</a></li>
+          <li><a href={resolve("/mods")}>{i18n.t("模组库", "Mods")}</a></li>
+          <li><a href={resolve("/about")}>{i18n.t("关于、致谢与开源许可", "About, credits and licenses")}</a></li>
         </ul>
       </div>
       <div class="col">
-        <h3>Source</h3>
+        <h3>{i18n.t("开源代码", "Source")}</h3>
         <ul>
-          <li><a href={REPO_URL}>tinkerglass <span class="muted">· mods, app, CLI</span></a></li>
-          <li><a href="https://github.com/tinkerglass-org/eyepiece-pc">eyepiece-pc <span class="muted">· the PC side of PC Display</span></a></li>
+          <li><a href={REPO_URL}>tinkerglass <span class="muted">· {i18n.t("模组、控制台与 CLI", "mods, app, CLI")}</span></a></li>
+          <li><a href="https://github.com/tinkerglass-org/eyepiece-pc">eyepiece-pc <span class="muted">· {i18n.t("电脑硬解投屏端", "the PC side of PC Display")}</span></a></li>
         </ul>
       </div>
       <div class="col">
-        <h3>Community</h3>
+        <h3>{i18n.t("社区与反馈", "Community")}</h3>
         <ul>
-          <li><a class="ext" href={DISCORD_URL}><Icon name="discord" size={16} /> Discord <span class="muted">· chat and help</span></a></li>
-          <li><a class="ext" href="{REPO_URL}/issues"><Icon name="github" size={16} /> Issues <span class="muted">· report a problem</span></a></li>
+          <li><a class="ext" href={DISCORD_URL}><Icon name="discord" size={16} /> Discord <span class="muted">· {i18n.t("交流与求助", "chat and help")}</span></a></li>
+          <li><a class="ext" href="{REPO_URL}/issues"><Icon name="github" size={16} /> Issues <span class="muted">· {i18n.t("问题反馈", "report a problem")}</span></a></li>
         </ul>
       </div>
     </div>
     <!-- toolya's attribution must stay in the footer (its AGPL section 7(b) term, see NOTICE) -->
     <p class="fine muted">
       <span>
-        tinkerglass {VERSION} is <a class="plain" href="{REPO_URL}/blob/main/LICENSE">free software</a>, based on
-        toolya - <a class="plain" href="https://toolya.dev">https://toolya.dev</a> and <a class="plain" href="https://github.com/grom-labs/natartos">natartos</a>,
-        not affiliated with, authorized, or endorsed by DJI.
+        {#if i18n.isZh}
+          tinkerglass {VERSION} 为<a class="plain" href="{REPO_URL}/blob/main/LICENSE">开源自由软件</a>，基于
+          toolya - <a class="plain" href="https://toolya.dev">https://toolya.dev</a> 与 <a class="plain" href="https://github.com/grom-labs/natartos">natartos</a>，
+          与大疆（DJI）无任何官方关联或授权关系。
+        {:else}
+          tinkerglass {VERSION} is <a class="plain" href="{REPO_URL}/blob/main/LICENSE">free software</a>, based on
+          toolya - <a class="plain" href="https://toolya.dev">https://toolya.dev</a> and <a class="plain" href="https://github.com/grom-labs/natartos">natartos</a>,
+          not affiliated with, authorized, or endorsed by DJI.
+        {/if}
       </span>
     </p>
   </div>
