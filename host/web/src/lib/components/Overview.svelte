@@ -193,7 +193,7 @@
                 onclick={() => (selectedId = m.id)}>
                 <span class="mod-ico"><Icon name={modIcon(m.id, m.manifest)} size={18} /></span>
                 <span class="mod-meta">
-                  <span class="mod-name">{m.manifest?.name ?? m.id}</span>
+                  <span class="mod-name">{i18n.modName(m.id, m.manifest?.name ?? m.id)}</span>
                   <span class="mod-ver muted">{m.version}</span>
                 </span>
                 {#if dirtyMods[m.id]}

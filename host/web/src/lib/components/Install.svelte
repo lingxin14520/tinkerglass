@@ -95,11 +95,11 @@
             <input type="checkbox" checked={on} disabled={!!needed} onchange={(e) => toggle(x.id, e.currentTarget.checked)} />
             <span class="mico"><Icon name={icon(x)} size={22} /></span>
             <span class="body">
-              <span class="name"><strong>{x.name}</strong>
-                {#if x.default}<span class="pill accent">Recommended</span>{/if}
+              <span class="name"><strong>{i18n.modName(x.id, x.name)}</strong>
+                {#if x.default}<span class="pill accent">{i18n.t("推荐", "Recommended")}</span>{/if}
                 {#if modMaturity(x) !== "stable"}<span class="pill warn">{modMaturity(x).toUpperCase()}</span>{/if}</span>
-              <span class="muted small">{x.summary}</span>
-              {#if needed}<span class="small">Required by {needed}: installed with it.</span>{/if}
+              <span class="muted small">{i18n.modSummary(x.id, x.summary)}</span>
+              {#if needed}<span class="small">{i18n.t(`被「${needed}」依赖，将随之一并安装。`, `Required by ${needed}: installed with it.`)}</span>{/if}
               {#if x.schema === 3 && (!app.fw?.version || !supportsFirmware(x, device.platform, app.fw.version))}
                 <span class="small warn">Requires platform / firmware: {Object.entries(x.platforms).map(([platform, range]) => `${platform} ${range}`).join(", ")}.</span>
               {:else if x.schema === 2 && x.firmware && app.fw?.status === "supported" && app.fw.version && !x.firmware.includes(app.fw.version)}
@@ -138,7 +138,7 @@
   </div>
 
   {#if app.lines.length}
-    <details class="small"><summary>Connection details</summary><pre class="log">{app.lines.join("\n")}</pre></details>
+    <details class="small"><summary>{i18n.t("连接详情", "Connection details")}</summary><pre class="log">{app.lines.join("\n")}</pre></details>
   {/if}
 </div>
 

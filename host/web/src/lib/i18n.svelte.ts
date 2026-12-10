@@ -37,6 +37,35 @@ class I18nStore {
     return this.lang === "zh" ? zh : en;
   }
 
+  /** Localize built-in tinkerglass mod display names (fallback to manifest name). */
+  modName(id: string, fallback: string): string {
+    if (this.lang !== "zh") return fallback;
+    const map: Record<string, string> = {
+      background: "自定义背景",
+      osd_fonts: "OSD 字体",
+      pcdisplay: "电脑投屏",
+      sounds: "按键音效",
+      screencast: "画面推流",
+      hotspot: "无线热点",
+      template: "模组模板",
+    };
+    return map[id] ?? fallback;
+  }
+
+  /** Localize built-in tinkerglass mod descriptions (fallback to manifest summary). */
+  modSummary(id: string, fallback: string): string {
+    if (this.lang !== "zh") return fallback;
+    const map: Record<string, string> = {
+      background: "替换眼镜主页背景，支持内置极简预设或上传自定义图片。",
+      osd_fonts: "自定义 Betaflight / INAV 飞控 OSD 字体以及眼镜自带的状态读数字体。",
+      pcdisplay: "通过 USB 将电脑画面硬件解码投屏到眼镜，支持实时头追。",
+      sounds: "自定义眼镜按键导航蜂鸣器音效与音量：轻点、风铃、气泡、木鱼或静音。",
+      screencast: "将眼镜实时画面推送到电脑或局域网设备。",
+      hotspot: "在眼镜上开启无线热点以便局域网访问。",
+    };
+    return map[id] ?? fallback;
+  }
+
   /** Translate common raw WebUSB / ADB / browser errors into friendly Chinese when in zh mode. */
   err(raw: string): string {
     if (this.lang !== "zh") return raw;
