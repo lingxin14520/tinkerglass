@@ -104,8 +104,10 @@
       <div class="col">
         <h3>{i18n.t("开源代码", "Source")}</h3>
         <ul>
-          <li><a href={REPO_URL}>tinkerglass <span class="muted">· {i18n.t("模组、控制台与 CLI", "mods, app, CLI")}</span></a></li>
-          <li><a href="https://github.com/tinkerglass-org/eyepiece-pc">eyepiece-pc <span class="muted">· {i18n.t("电脑硬解投屏端", "the PC side of PC Display")}</span></a></li>
+          <li><a href="https://github.com/lingxin14520/tinkerglass" target="_blank" rel="noopener">lingxin14520/tinkerglass <span class="muted">· {i18n.t("中文控制台、VR 手柄与安卓端", "Chinese UI, VR & Android app")}</span></a></li>
+          <li><a href="https://github.com/lingxin14520/g3-console" target="_blank" rel="noopener">lingxin14520/g3-console <span class="muted">· {i18n.t("G3 中文独立控制台", "Standalone G3 Console")}</span></a></li>
+          <li><a href={REPO_URL} target="_blank" rel="noopener">tinkerglass (上游) <span class="muted">· {i18n.t("模组、运行时与 CLI", "mods, runtime, CLI")}</span></a></li>
+          <li><a href="https://github.com/tinkerglass-org/eyepiece-pc" target="_blank" rel="noopener">eyepiece-pc <span class="muted">· {i18n.t("电脑硬解投屏端", "the PC side of PC Display")}</span></a></li>
         </ul>
       </div>
       <div class="col">
