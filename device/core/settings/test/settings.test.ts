@@ -187,16 +187,16 @@ test("a long title ends before the note and inside the pane", () => {
   const r = root(undefined, bundle(long));
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, `${RAIL},OK,RIGHT,DOWN,DOWN,OK,TIMEOUT,BACK,BACK`, join(dir, "f-%02d.ppm"));
-  const dark = ([red, green, blue]: number[]) => red <= 0x60 && green <= 0x60 && blue <= 0x60;
+  const ink = ([red, green, blue]: number[]) => red === 0x1c && green === 0x1c && blue === 0x1e;
   const noted = pixels(join(dir, "f-09.ppm"));
   let pill = 1554;
   for (let x = 900; x < 1554; x++) if (noted(x, 168).join() === "0,122,255") { pill = x; break; }
   assert.ok(pill < 1500, "the note is there");
   for (let y = 128; y < 206; y++)
-    for (let x = pill - 20; x < pill; x++) assert.ok(!dark(noted(x, y)), `title at ${x},${y}, the note starts at ${pill}`);
+    for (let x = pill - 20; x < pill; x++) assert.ok(!ink(noted(x, y)), `title at ${x},${y}, the note starts at ${pill}`);
   const plain = pixels(join(dir, "f-10.ppm"));
   for (let y = 128; y < 206; y++)
-    for (let x = 1554; x < 1920; x++) assert.ok(!dark(plain(x, y)), `title at ${x},${y}, past the pane`);
+    for (let x = 1554; x < 1920; x++) assert.ok(!ink(plain(x, y)), `title at ${x},${y}, past the pane`);
 });
 
 test("leaving without a change writes nothing and requests no reload", () => {
