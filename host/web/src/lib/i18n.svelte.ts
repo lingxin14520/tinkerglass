@@ -41,6 +41,7 @@ class I18nStore {
   modName(id: string, fallback: string): string {
     if (this.lang !== "zh") return fallback;
     const map: Record<string, string> = {
+      analog: "模拟图传 (5.8G)",
       background: "自定义背景",
       osd_fonts: "OSD 字体",
       pcdisplay: "电脑投屏",
@@ -56,6 +57,7 @@ class I18nStore {
   modSummary(id: string, fallback: string): string {
     if (this.lang !== "zh") return fallback;
     const map: Record<string, string> = {
+      analog: "免外接接收机！直接调用 Goggles 3 内置 5.8G 射频接收模拟 FPV 图传，支持原厂录像、自动搜频与 20MHz 高画质。",
       background: "替换眼镜主页背景，支持内置极简预设或上传自定义图片。",
       osd_fonts: "自定义 Betaflight / INAV 飞控 OSD 字体以及眼镜自带的状态读数字体。",
       pcdisplay: "通过 USB 将电脑画面硬件解码投屏到眼镜，支持实时头追。",
@@ -117,6 +119,9 @@ class I18nStore {
   cfgLabel(raw: string): string {
     if (this.lang !== "zh") return raw;
     const map: Record<string, string> = {
+      Bandwidth: "接收带宽",
+      "Click filter": "噪点脉冲抑制",
+      "Temporal filter": "时域降噪",
       Background: "自定义背景",
       "Button sounds": "按键音效",
       Volume: "音量",
@@ -166,6 +171,12 @@ class I18nStore {
   cfgHelp(raw: string): string {
     if (this.lang !== "zh") return raw;
     const map: Record<string, string> = {
+      "20 MHz keeps more colour and less grain on a weak link, but a gain change can freeze the picture for about half a second. The picture starts again within a second.":
+        "20 MHz 在弱信号下色彩更好、噪点更少，但增益切换时画面可能短暂定格约 0.5 秒后自动恢复。",
+      "Replaces single-sample clicks of a weak signal (white and black dots). Applies at once.":
+        "过滤弱信号产生的黑白雪花脉冲点，开启后立即生效。",
+      "Mixes still parts of the picture with the frame before: less grain. Applies at once.":
+        "对画面静止区域进行帧间平滑降噪，减少颗粒感，立即生效。",
       "Applies at once. Off silences the clicks only; warnings always sound.":
         "修改后立即生效。「关闭按键音」仅静音操作提示音，低电量等告警音不受影响。",
       "Loudness of the button sounds (100 % = as designed; Original at 100 % is exactly stock). Warnings keep the stock volume.":
