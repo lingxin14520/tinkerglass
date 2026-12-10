@@ -9,6 +9,7 @@
   import Developer from "./Developer.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Logs from "./Logs.svelte";
+  import Remote from "./Remote.svelte";
   import SystemStats from "./SystemStats.svelte";
   import ModCard from "./ModCard.svelte";
   import Working from "./Working.svelte";
@@ -34,16 +35,17 @@
   });
   const modIcon = (id: string, m?: Manifest): IconName =>
     (m?.id ?? id) === "pcdisplay" ? "monitor" : (m?.id ?? id) === "background" ? "image" : (m?.id ?? id) === "sounds" ? "bolt" : "puzzle";
-  // #console / #logs / #more open that tab (links, screenshots)
+  // #screen / #console / #logs / #more open that tab
   const hash = typeof location !== "undefined" ? location.hash.slice(1) : "";
-  let tab = $state<"mods" | "console" | "logs" | "more">(
-    hash === "console" || hash === "logs" || hash === "more" ? hash : "mods",
+  let tab = $state<"mods" | "screen" | "console" | "logs" | "more">(
+    hash === "screen" || hash === "console" || hash === "logs" || hash === "more" ? hash : "mods",
   );
   let confirmRemove = $state(false);
   const fwOk = $derived(app.fw?.status === "supported");
 
   const without = (id: string) => app.install(installedMods.map((m) => m.id).filter((x) => x !== id), { ram: false });
   const update = (ram: boolean) => app.install(app.update?.selection ?? app.selection(), { ram });
+  const reinstallLatest = () => app.install(installedMods.length ? installedMods.map((m) => m.id) : app.selection(), { ram: !!s?.ram });
   const upd = $derived(app.update);
   // a crash notice can be dismissed; it comes back only for a different crash
   const dismissedKey = "tg.crash.dismissed";
@@ -104,6 +106,9 @@
         {:else if phase === "stopped"}
           <button class="primary" onclick={app.start} disabled={!!app.busy}><Icon name="play" size={18} /> {i18n.t("启动模组", "Start mods")}</button>
         {:else}
+          <button class="primary" onclick={reinstallLatest} disabled={!!app.busy} title={i18n.t("将当前最新中文固件包重新刷入眼镜（保留已有设置）", "Re-flash the latest bundle to the goggles")}>
+            <Icon name="download" size={18} /> {i18n.t("更新固件包", "Update bundle")}
+          </button>
           <button onclick={app.restart} disabled={!!app.busy}><Icon name="refresh" size={18} /> {i18n.t("重启", "Restart")}</button>
           <button onclick={app.stop} disabled={!!app.busy}><Icon name="stop" size={18} /> {i18n.t("停止", "Stop")}</button>
         {/if}
@@ -139,50 +144,59 @@
   {#if s?.last_crash && s.last_crash !== dismissed && !app.running && !app.busy}
     <div class="note bad">
       <Icon name="alert" />
-      <strong>The mods stopped after a crash.</strong>
+      <strong>{i18n.t("模组发生异常后已自动停止。", "The mods stopped after a crash.")}</strong>
       <span class="small mono">{s.last_crash}</span>
       {#if app.suspect && !app.suspect.startsWith("core") && app.suspect !== "loader"}
         <div class="row">
-          <span>Most likely cause: <strong>{app.suspect}</strong>.</span>
-          <button onclick={() => without(app.suspect!)} disabled={!!app.busy}>Reinstall without it</button>
+          <span>{i18n.t("最可能原因：", "Most likely cause: ")}<strong>{app.suspect}</strong></span>
+          <button onclick={() => without(app.suspect!)} disabled={!!app.busy}>{i18n.t("移除该模组并重装", "Reinstall without it")}</button>
         </div>
       {/if}
-      <div><button class="ghost" onclick={dismissCrash}>Dismiss</button></div>
+      <div><button class="ghost" onclick={dismissCrash}>{i18n.t("忽略提示", "Dismiss")}</button></div>
     </div>
   {/if}
 
   {#if upd}
     <div class="note info upd">
       <Icon name="sparkle" />
-      <strong>Update available{upd.from !== upd.to ? `: ${upd.from} → ${upd.to}` : ""}</strong>
+      <strong>{i18n.t("发现新版本固件包", "Update available")}{upd.from !== upd.to ? `：${upd.from} → ${upd.to}` : ""}</strong>
       {#if upd.changed.length || upd.core}
         <ul class="small">
-          {#each upd.changed as c (c.id)}<li>{c.name} {c.from} → {c.to}</li>{/each}
-          {#if upd.core}<li>tinkerglass' core</li>{/if}
+          {#each upd.changed as c (c.id)}<li>{i18n.modName(c.id, c.name)} {c.from} → {c.to}</li>{/each}
+          {#if upd.core}<li>{i18n.t("tinkerglass 核心组件", "tinkerglass' core")}</li>{/if}
         </ul>
       {/if}
-      {#if upd.gone.length}<span>Not in this version any more{IS_DEV ? "" : ", so the update removes it"}: <strong>{upd.gone.join(", ")}</strong>.</span>{/if}
+      {#if upd.gone.length}<span>{i18n.t("此版本已移除以下模组：", "Not in this version any more: ")}<strong>{upd.gone.join(", ")}</strong></span>{/if}
       {#if IS_DEV}
-        <span>Try runs this version until the goggles restart; the installed version comes back afterwards. A persistent update replaces the installed version{app.bootState === "on" ? " and keeps start at power-on" : ""}.</span>
+        <span>{i18n.t("「试跑」仅在重启前生效；「永久更新」将替换眼镜内已装版本并保留设置。", "Try runs until restart; persistent update replaces the installed version.")}</span>
         <div class="row">
-          <button class="primary" onclick={() => update(true)} disabled={!!app.busy}><Icon name="play" size={18} /> Try until restart</button>
-          <button onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> Update permanently</button>
+          <button class="primary" onclick={() => update(true)} disabled={!!app.busy}><Icon name="play" size={18} /> {i18n.t("试跑新版本", "Try until restart")}</button>
+          <button onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> {i18n.t("永久更新", "Update permanently")}</button>
         </div>
       {:else}
-        <span>Everything is installed anew, as one piece. Your settings{app.bootState === "on" ? " and start at power-on" : ""} stay as they are.</span>
-        <div><button class="primary" onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> Update</button></div>
+        <span>{i18n.t("将以最新固件包重新刷入全部已选模组，所有个人设置与开机自启配置均会保留。", "Everything is installed anew. Your settings stay as they are.")}</span>
+        <div><button class="primary" onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> {i18n.t("立即更新", "Update")}</button></div>
       {/if}
     </div>
   {/if}
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected={tab === "mods"} class:active={tab === "mods"} onclick={() => (tab = "mods")}><Icon name="puzzle" size={17} /> {i18n.t("模组管理", "Mods")}</button>
+    <button role="tab" aria-selected={tab === "screen"} class:active={tab === "screen"} onclick={() => (tab = "screen")}><Icon name="image" size={17} /> {i18n.t("眼镜画面 · 截图", "Goggles Screen")}</button>
     <button role="tab" aria-selected={tab === "console"} class:active={tab === "console"} onclick={() => (tab = "console")}><Icon name="monitor" size={17} /> {i18n.t("VR 操控 · Via · 手机投屏", "VR · Via · Phone Cast")}</button>
     <button role="tab" aria-selected={tab === "logs"} class:active={tab === "logs"} onclick={() => (tab = "logs")}><Icon name="log" size={17} /> {i18n.t("日志", "Logs")}</button>
     <button role="tab" aria-selected={tab === "more"} class:active={tab === "more"} onclick={() => (tab = "more")}><Icon name="settings" size={17} /> {i18n.t("更多设置", "More")}</button>
   </div>
 
-  {#if tab === "mods"}
+  {#if tab === "screen"}
+    <div class="card ios-enter">
+      <div class="stack tight">
+        <h3>{i18n.t("眼镜画面抓取与实时投屏到电脑", "Goggles Screen Capture & Live View")}</h3>
+        <p class="small muted">{i18n.t("可单帧高清截图保存 PNG，或开启持续实时读取将眼镜菜单画面同步投屏到电脑。", "Grab HD PNG snapshots or stream the goggles UI continuously to your PC.")}</p>
+      </div>
+      <Remote />
+    </div>
+  {:else if tab === "mods"}
     {#if installedMods.length}
       <div class="mods-layout">
         <aside class="mods-rail">
