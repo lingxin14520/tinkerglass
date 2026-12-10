@@ -50,15 +50,15 @@
       </svg>
       <div class="center">
         <span class="pct">{Math.round(fraction * 100)}<small>%</small></span>
-        <span class="left">{left ? `about ${left} left` : "estimating…"}</span>
+        <span class="left">{left ? i18n.t(`约剩 ${left}`, `about ${left} left`) : i18n.t("估算中…", "estimating…")}</span>
       </div>
     </div>
 
     <div class="side">
       <div class="stack tight">
         <span class="eyebrow">{verb}</span>
-        <h2>{app.op?.title ?? app.busy ?? "Working"}…</h2>
-        {#if !compact}<p class="muted small">Keep the goggles plugged in. Their screen goes dark for a moment while the menu restarts.</p>{/if}
+        <h2>{i18n.opTitle(app.op?.title ?? app.busy ?? i18n.t("处理中", "Working"))}…</h2>
+        {#if !compact}<p class="muted small">{i18n.t("请保持眼镜连接不要拔线。重载菜单期间眼镜画面会短暂黑屏几秒。", "Keep the goggles plugged in. Their screen goes dark for a moment while the menu restarts.")}</p>{/if}
       </div>
       <ol class="steps">
         {#each steps as s (s.key)}
@@ -68,7 +68,7 @@
               {#if st === "done"}<Icon name="check" size={14} />{:else if st === "now"}<span class="spin"></span>{/if}
             </span>
             <span class="label">
-              {s.label}
+              {i18n.stepLabel(s.key, s.label)}
               {#if st === "now" && est.detail}<span class="detail">{est.detail}</span>{/if}
               {#if st === "now" && s.key === "upload" && tl.upload.total}
                 <span class="mini"><span style="width: {Math.round((tl.upload.done / tl.upload.total) * 100)}%"></span></span>
@@ -79,7 +79,7 @@
       </ol>
       {#if !compact}
         <div>
-          <button class="link small" onclick={() => (showLog = !showLog)} aria-expanded={showLog}>{showLog ? "Hide" : "Show"} details</button>
+          <button class="link small" onclick={() => (showLog = !showLog)} aria-expanded={showLog}>{showLog ? i18n.t("隐藏详细日志", "Hide details") : i18n.t("查看详细日志", "Show details")}</button>
         </div>
         {#if showLog}<pre class="log">{app.lines.slice(-30).join("\n")}</pre>{/if}
       {/if}

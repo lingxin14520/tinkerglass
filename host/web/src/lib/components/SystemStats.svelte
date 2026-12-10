@@ -2,6 +2,7 @@
   // Memory (RAM) and per-partition storage of the goggles, compact; read-only (/proc/meminfo,
   // df), by the overview.
   import { formatKb, sdCard, type SystemInfo } from "#core/sysinfo.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
 
   let { info }: { info: SystemInfo | null } = $props();
 
@@ -11,18 +12,28 @@
     const m = info.memory;
     if (m) {
       const used = m.totalKb - m.availableKb;
-      out.push({ label: "RAM", used, total: m.totalKb, detail: `${formatKb(used)} of ${formatKb(m.totalKb)} in use` });
+      out.push({
+        label: i18n.t("运行内存 (RAM)", "RAM"),
+        used,
+        total: m.totalKb,
+        detail: i18n.t(`已用 ${formatKb(used)} / 共 ${formatKb(m.totalKb)}`, `${formatKb(used)} of ${formatKb(m.totalKb)} in use`),
+      });
     }
     const sd = sdCard(info.disks);
     for (const d of info.disks)
-      out.push({ label: d === sd ? "SD card" : d.mount, used: d.usedKb, total: d.totalKb, detail: `${formatKb(d.freeKb)} free of ${formatKb(d.totalKb)}` });
+      out.push({
+        label: d === sd ? i18n.t("SD 存储卡", "SD card") : d.mount,
+        used: d.usedKb,
+        total: d.totalKb,
+        detail: i18n.t(`剩余 ${formatKb(d.freeKb)} / 共 ${formatKb(d.totalKb)}`, `${formatKb(d.freeKb)} free of ${formatKb(d.totalKb)}`),
+      });
     return out;
   });
 </script>
 
 {#if rows.length}
   <div class="card sys">
-    <h3>Memory and storage</h3>
+    <h3>{i18n.t("内存与存储空间", "Memory and storage")}</h3>
     <div class="rows small">
       {#each rows as r (r.label)}
         {@const pct = Math.min(100, Math.round((r.used / r.total) * 100))}

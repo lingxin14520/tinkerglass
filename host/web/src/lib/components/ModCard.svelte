@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import { needsReload, parseConfig, settingShown, type Manifest } from "#core/mod/manifest.ts";
   import Icon, { type IconName } from "./Icon.svelte";
 
@@ -98,23 +99,23 @@
       <span class="mod-badge"><Icon name={iconName} size={22} /></span>
       <div class="stack tight">
         <div class="row title-line">
-          <h3>{manifest?.name ?? id}</h3>
+          <h3>{i18n.modName(id, manifest?.name ?? id)}</h3>
           <span class="muted small">{version}</span>
         </div>
-        {#if manifest}<p class="muted">{manifest.summary}</p>{/if}
+        {#if manifest}<p class="muted">{i18n.modSummary(id, manifest.summary)}</p>{/if}
       </div>
     </div>
     <div class="save-pill">
       {#if saveMode === "dirty"}
-        <span class="pill warn">Unsaved changes</span>
+        <span class="pill warn">{i18n.t("有未保存修改", "Unsaved changes")}</span>
       {:else if justSaved}
-        <span class="pill ok"><Icon name="check" size={14} /> Saved</span>
+        <span class="pill ok"><Icon name="check" size={14} /> {i18n.t("已保存", "Saved")}</span>
       {:else if saveMode === "auto"}
-        <span class="pill ok">Auto-saves</span>
+        <span class="pill ok">{i18n.t("自动保存", "Auto-saves")}</span>
       {:else if saveMode === "manual"}
-        <span class="pill idle">Manual save</span>
+        <span class="pill idle">{i18n.t("手动保存", "Manual save")}</span>
       {:else}
-        <span class="pill idle">Session only</span>
+        <span class="pill idle">{i18n.t("仅本次生效", "Session only")}</span>
       {/if}
     </div>
   </header>
@@ -154,10 +155,10 @@
 
       {#if dirty}
         <div class="save-bar dirty">
-          <span class="small">You have unsaved changes.{reload ? " Saving restarts the mods." : ""}</span>
+          <span class="small">{i18n.t("有未保存的设置更改。", "You have unsaved changes.")}{reload ? i18n.t(" 保存后会重启模组。", " Saving restarts the mods.") : ""}</span>
           <div class="row">
-            <button type="button" class="ghost" onclick={discard} disabled={!!app.busy}>Discard</button>
-            <button class="primary" disabled={!!app.busy}>{reload ? "Save and restart mods" : "Save"}</button>
+            <button type="button" class="ghost" onclick={discard} disabled={!!app.busy}>{i18n.t("放弃修改", "Discard")}</button>
+            <button class="primary" disabled={!!app.busy}>{reload ? i18n.t("保存并重启模组", "Save and restart mods") : i18n.t("保存", "Save")}</button>
           </div>
         </div>
       {/if}
@@ -176,21 +177,21 @@
   {#if saveMode === "auto" || (saveMode === "manual" && !dirty)}
     <p class="small muted save-hint">
       {#if saveMode === "auto"}
-        Changes apply and save to the goggles immediately.
+        {i18n.t("修改会立即生效并自动保存到眼镜。", "Changes apply and save to the goggles immediately.")}
       {:else}
-        Changes are saved only when you click Save.
+        {i18n.t("修改后需点击「保存」才会写入眼镜。", "Changes are saved only when you click Save.")}
       {/if}
     </p>
   {/if}
 
   {#if manifest}
     <details class="small details-box">
-      <summary>Details</summary>
+      <summary>{i18n.t("详细信息", "Details")}</summary>
       <div class="stack tight details-body">
         {#if manifest.description}<p>{manifest.description}</p>{/if}
-        {#if manifest.capabilities?.length}<p>Does: {manifest.capabilities.join(" · ")}</p>{/if}
-        {#if manifest.schema === 2 && manifest.firmware}<p>Tested on firmware {manifest.firmware.join(", ")}</p>{/if}
-        {#if manifest.links?.source}<p><a href={manifest.links.source}>Source code</a></p>{/if}
+        {#if manifest.capabilities?.length}<p>{i18n.t("功能：", "Does: ")}{manifest.capabilities.join(" · ")}</p>{/if}
+        {#if manifest.schema === 2 && manifest.firmware}<p>{i18n.t("已验证固件：", "Tested on firmware ")}{manifest.firmware.join(", ")}</p>{/if}
+        {#if manifest.links?.source}<p><a href={manifest.links.source}>{i18n.t("查看源码", "Source code")}</a></p>{/if}
       </div>
     </details>
   {/if}

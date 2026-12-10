@@ -10,6 +10,7 @@
   // converted to a 1920×1080 JPEG in the browser, uploaded and chosen. DJI's tile shows the stock
   // picture read from the goggles.
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import { dataPath } from "#core/goggles.ts";
   import type { Manifest } from "#core/mod/manifest.ts";
   import { toScreenJpeg } from "./image.ts";
@@ -144,28 +145,28 @@
       {:else}
         <span class="empty" aria-hidden="true">{working ? "…" : "+"}</span>
       {/if}
-      <span class="small">Custom</span>
+      <span class="small">{i18n.t("自定义图片", "Custom")}</span>
     </button>
     <button type="button" class="tile" class:on={chosen === STOCK} role="radio" aria-checked={chosen === STOCK}
       onclick={() => choose(STOCK)} disabled={locked}>
       {#if stock}<img src={stock} alt="" width="1920" height="1080" />{:else}<span class="empty" aria-hidden="true"></span>{/if}
-      <span class="small">DJI</span>
+      <span class="small">{i18n.t("大疆原厂", "DJI")}</span>
     </button>
   </div>
   <input bind:this={input} id="bg-file" type="file" accept="image/*" hidden onchange={(e) => picked(e.currentTarget)} />
   {#if mine}
     <div class="row small acts">
-      <button class="link" onclick={() => input?.click()} disabled={locked}>Upload another picture</button>
-      <button class="link" onclick={remove} disabled={locked}>Delete it</button>
+      <button class="link" onclick={() => input?.click()} disabled={locked}>{i18n.t("更换图片", "Upload another picture")}</button>
+      <button class="link" onclick={remove} disabled={locked}>{i18n.t("删除自定义图", "Delete it")}</button>
       {#if file}
         <span class="fit" role="radiogroup" aria-label="Scaling">
-          <label><input type="radio" name="bg-fit" checked={fit === "cover"} onchange={() => setFit("cover")} disabled={locked} /> fill</label>
-          <label><input type="radio" name="bg-fit" checked={fit === "contain"} onchange={() => setFit("contain")} disabled={locked} /> fit</label>
+          <label><input type="radio" name="bg-fit" checked={fit === "cover"} onchange={() => setFit("cover")} disabled={locked} /> {i18n.t("填满裁剪", "fill")}</label>
+          <label><input type="radio" name="bg-fit" checked={fit === "contain"} onchange={() => setFit("contain")} disabled={locked} /> {i18n.t("完整适应", "fit")}</label>
         </span>
       {/if}
     </div>
   {/if}
-  <p class="small muted">Shows on the goggles at once. Also chosen there: More → Tinkerglass → Settings → Background.</p>
+  <p class="small muted">{i18n.t("选择后立即在眼镜生效，也可在眼镜内「更多 → Tinkerglass → 设置 → 背景」中切换。", "Shows on the goggles at once. Also chosen there: More → Tinkerglass → Settings → Background.")}</p>
 </div>
 
 <style>

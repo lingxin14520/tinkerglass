@@ -66,6 +66,33 @@ class I18nStore {
     return map[id] ?? fallback;
   }
 
+  /** Localize progress step labels & operation titles. */
+  stepLabel(key: string, fallback: string): string {
+    if (this.lang !== "zh") return fallback;
+    const map: Record<string, string> = {
+      check: "检查眼镜状态与固件",
+      prepare: "准备运行环境",
+      upload: "上传模组文件到眼镜",
+      install: "写入并配置模组",
+      start: "启动模组并重载界面",
+      verify: "确认模组稳定运行",
+      restart: "重启眼镜界面",
+      apply: "应用配置更改",
+    };
+    return map[key] ?? fallback;
+  }
+
+  opTitle(raw: string): string {
+    if (this.lang !== "zh") return raw;
+    if (/Trying/i.test(raw)) return "正在试跑模组";
+    if (/Installing/i.test(raw)) return "正在安装模组";
+    if (/Updating/i.test(raw)) return "正在更新模组";
+    if (/Restarting/i.test(raw)) return "正在重启眼镜界面";
+    if (/Applying|Saving/i.test(raw)) return "正在应用设置";
+    if (/Removing|Uninstalling/i.test(raw)) return "正在卸载 tinkerglass";
+    return raw;
+  }
+
   /** Translate common raw WebUSB / ADB / browser errors into friendly Chinese when in zh mode. */
   err(raw: string): string {
     if (this.lang !== "zh") return raw;

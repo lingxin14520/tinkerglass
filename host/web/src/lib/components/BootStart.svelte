@@ -25,11 +25,11 @@
     <div class="title">
       <span class="ico"><Icon name="power" size={22} /></span>
       <div class="stack tight">
-        <h3>This is a try</h3>
-        <span class="small muted">It runs until the goggles restart. Install it to keep it; then it can also start at power-on.</span>
+        <h3>{i18n.t("当前为内存试跑模式", "This is a try")}</h3>
+        <span class="small muted">{i18n.t("本次模组仅在重启前有效；点右侧「永久安装」即可保存并支持开机自启。", "It runs until the goggles restart. Install it to keep it; then it can also start at power-on.")}</span>
       </div>
     </div>
-    <button class="primary" onclick={keep} disabled={!!app.busy}><Icon name="download" size={18} /> Install to keep it</button>
+    <button class="primary" onclick={keep} disabled={!!app.busy}><Icon name="download" size={18} /> {i18n.t("永久安装以保留", "Install to keep it")}</button>
   </div>
 </div>
 {:else}
