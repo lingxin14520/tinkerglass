@@ -3,7 +3,7 @@
 // and exposes native Windows RC Motion 3 mouse control, Via minimalist browser, and LAN/USB phone cast.
 
 const {
-  app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, net, protocol, session,
+  app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, net, protocol, session, shell,
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -171,6 +171,18 @@ function setupBridge() {
     trustedFrame(event.senderFrame) ? viaBrowser.startStream(fps, quality) : { error: "未授权调用" });
   ipcMain.handle("via:stream-stop", (event) =>
     trustedFrame(event.senderFrame) ? viaBrowser.stopStream() : { error: "未授权调用" });
+
+  ipcMain.handle("driver:launch-zadig", async (event) => {
+    if (!trustedFrame(event.senderFrame)) return { ok: false, error: "未授权调用" };
+    const candidates = [
+      path.join(__dirname, "tools", "zadig-2.9.exe"),
+      path.join(process.resourcesPath || "", "app", "desktop", "tools", "zadig-2.9.exe"),
+    ];
+    const exe = candidates.find((p) => p && fs.existsSync(p));
+    if (!exe) return { ok: false, error: "未找到内置 Zadig 驱动工具，请点击网页下载" };
+    const err = await shell.openPath(exe);
+    return err ? { ok: false, error: err } : { ok: true, path: exe };
+  });
 }
 
 function createWindow() {

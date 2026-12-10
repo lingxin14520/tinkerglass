@@ -29,4 +29,6 @@ contextBridge.exposeInMainWorld("g3Telemetry", {
   stopViaStream: () => ipcRenderer.invoke("via:stream-stop"),
   onViaFrame: callback => ipcRenderer.on("via:frame", (_event, jpeg) => callback(jpeg)),
   onViaState: callback => ipcRenderer.on("via:state", (_event, state) => callback(state)),
+  // One-click WinUSB driver helper (Zadig 2.9 bundled)
+  launchZadig: () => ipcRenderer.invoke("driver:launch-zadig"),
 });
