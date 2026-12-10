@@ -4,6 +4,7 @@
   // same; the kill switch (`tg boot never`) still shows here, with Resume, when it is on.
   import { app } from "#web/app.svelte.ts";
   import BootStart from "./BootStart.svelte";
+  import ConsoleHub from "./ConsoleHub.svelte";
   import Developer from "./Developer.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Logs from "./Logs.svelte";
@@ -32,9 +33,11 @@
   });
   const modIcon = (id: string, m?: Manifest): IconName =>
     (m?.id ?? id) === "pcdisplay" ? "monitor" : (m?.id ?? id) === "background" ? "image" : (m?.id ?? id) === "sounds" ? "bolt" : "puzzle";
-  // #logs / #more open that tab (links, screenshots)
+  // #console / #logs / #more open that tab (links, screenshots)
   const hash = typeof location !== "undefined" ? location.hash.slice(1) : "";
-  let tab = $state<"mods" | "logs" | "more">(hash === "logs" || hash === "more" ? hash : "mods");
+  let tab = $state<"mods" | "console" | "logs" | "more">(
+    hash === "console" || hash === "logs" || hash === "more" ? hash : "mods",
+  );
   let confirmRemove = $state(false);
   const fwOk = $derived(app.fw?.status === "supported");
 
@@ -162,6 +165,7 @@
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected={tab === "mods"} class:active={tab === "mods"} onclick={() => (tab = "mods")}><Icon name="puzzle" size={17} /> Mods</button>
+    <button role="tab" aria-selected={tab === "console"} class:active={tab === "console"} onclick={() => (tab = "console")}><Icon name="monitor" size={17} /> VR 操控 · Via · 手机投屏</button>
     <button role="tab" aria-selected={tab === "logs"} class:active={tab === "logs"} onclick={() => (tab = "logs")}><Icon name="log" size={17} /> Logs</button>
     <button role="tab" aria-selected={tab === "more"} class:active={tab === "more"} onclick={() => (tab = "more")}><Icon name="settings" size={17} /> More</button>
   </div>
@@ -207,6 +211,8 @@
       </div>
       <div><button onclick={() => (app.screen = "install")} disabled={!!app.busy}><Icon name="puzzle" size={18} /> Add or remove mods</button></div>
     {/if}
+  {:else if tab === "console"}
+    <ConsoleHub />
   {:else if tab === "logs"}
     <Logs />
   {:else}

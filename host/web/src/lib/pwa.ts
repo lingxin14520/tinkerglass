@@ -5,13 +5,13 @@ import { encodePng } from "#core/png.ts";
 
 /** Tokens from app.css (:root, light scheme) and its dark scheme; a test keeps them equal. */
 export const COLORS = {
-  bg: "#eef6f6",
-  accent: "#0a7266",
+  bg: "#f2f2f7",
+  accent: "#0066d6",
   accentInk: "#ffffff",
   warn: "#8a5300",
-  warnSoft: "#fbf1de",
+  warnSoft: "#fff5e5",
 } as const;
-export const DARK = { bg: "#0c1416", warnSoft: "#33270f" } as const;
+export const DARK = { bg: "#f2f2f7", warnSoft: "#fff5e5" } as const;
 
 /** What Chrome needs to install (a 192 and a 512 px icon) plus a maskable one for Android's
  *  icon shapes. PNG, not SVG: Android's installed apps (WebAPKs) want bitmaps. */

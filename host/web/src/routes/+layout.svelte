@@ -5,6 +5,7 @@
   import { page } from "$app/state";
   import { app } from "#web/app.svelte.ts";
   import Icon from "#web/components/Icon.svelte";
+  import ToastStack from "#web/components/ToastStack.svelte";
   import UpdateNotice from "#web/components/UpdateNotice.svelte";
   import { connection } from "#web/connection.svelte.ts";
   import { firmwareWarning } from "#web/firmware.ts";
@@ -74,6 +75,7 @@
       {#if running}<span class="dot live" title="The mods are running"></span><span class="sr">(the mods are running)</span>{/if}
     </a>
     <nav class="row">
+      <a href={resolve("/console")} aria-current={here("/console/")}>VR与投屏</a>
       <a href={resolve("/mods")} aria-current={here("/mods/")}>Mods</a>
       <a class="hide-xs" href={resolve("/about")} aria-current={here("/about/")}>About</a>
     </nav>
@@ -120,6 +122,7 @@
 </footer>
 
 <UpdateNotice />
+<ToastStack />
 
 <style>
   /* stay on screen while scrolling, on every page */
