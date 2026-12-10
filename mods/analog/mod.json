@@ -11,7 +11,7 @@
   "links": { "source": "https://github.com/MacieGx/tinkerglass" },
   "platforms": { "zv902": "1.0.1600" },
   "default": true,
-  "maturity": "alpha",
+  "maturity": "stable",
   "capabilities": [
     "内置 5.8G 射频直收模拟图传（切回数字自动恢复原厂固件）",
     "在原厂「切换机型」菜单中新增 ANALOG 选项",
