@@ -4,6 +4,9 @@
   // same; the kill switch (`tg boot never`) still shows here, with Resume, when it is on.
   import { app } from "#web/app.svelte.ts";
   import { i18n } from "#web/i18n.svelte.ts";
+  import { toasts } from "#web/toast.svelte.ts";
+  import { readBundle } from "#core/bundle.ts";
+  import { BUNDLE_PATH, SOURCE } from "#web/site.ts";
   import BootStart from "./BootStart.svelte";
   import ConsoleHub from "./ConsoleHub.svelte";
   import Developer from "./Developer.svelte";
@@ -45,7 +48,73 @@
 
   const without = (id: string) => app.install(installedMods.map((m) => m.id).filter((x) => x !== id), { ram: false });
   const update = (ram: boolean) => app.install(app.update?.selection ?? app.selection(), { ram });
-  const reinstallLatest = () => app.install(installedMods.length ? installedMods.map((m) => m.id) : app.selection(), { ram: !!s?.ram });
+
+  let checkingUpdate = $state(false);
+  let checkedInfo = $state<{
+    hasUpdate: boolean;
+    from: string;
+    to: string;
+    notes: string[];
+    changedMods: string[];
+  } | null>(null);
+  let brandInput = $state(i18n.brandName);
+
+  async function checkForUpdate() {
+    checkingUpdate = true;
+    try {
+      const res = await fetch(`${BUNDLE_PATH}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const latest = await readBundle(new Uint8Array(await res.arrayBuffer()), SOURCE);
+      app.bundle = latest;
+      const from = s?.version ?? i18n.t("未知", "unknown");
+      const to = latest.meta.version;
+      const installedMap = new Map((s?.mods ?? []).map((m) => [m.id, m.version]));
+      const changedMods: string[] = [];
+      for (const m of latest.meta.mods) {
+        if (m.manifest.id.startsWith("core.")) continue;
+        const cur = installedMap.get(m.manifest.id);
+        if (cur && cur !== m.manifest.version) {
+          changedMods.push(`${i18n.modName(m.manifest.id, m.manifest.name)}：${cur} → ${m.manifest.version}`);
+        } else if (!cur && m.manifest.default) {
+          changedMods.push(`${i18n.t("新增默认模组：", "New mod: ")}${i18n.modName(m.manifest.id, m.manifest.name)} (${m.manifest.version})`);
+        }
+      }
+      const hasUpdate = from !== to || changedMods.length > 0;
+      const notes = [
+        i18n.t("模拟图传（5.8G）搜频/换频界面升级为 iOS 极简白中文版，菜单更名为「模拟图传」", "Analog FPV channel UI redesigned in iOS white + Chinese"),
+        i18n.t("眼镜端穿越摇杆 3 零误触优化，支持全中文子菜单与子选项", "Zero-drift RC Motion 3 navigation & full Chinese goggles UI"),
+        i18n.t("OSD 字体内置 5 款精选开源字体一键刷入，修复自定义上传", "5 built-in OSD preset fonts + fixed custom font upload"),
+      ];
+      if (!hasUpdate) {
+        checkedInfo = null;
+        toasts.show(i18n.t(`当前已是最新版本（${to}），无需更新`, `Already on the latest version (${to})`), "success");
+      } else {
+        checkedInfo = { hasUpdate: true, from, to, notes, changedMods };
+        toasts.show(i18n.t(`发现新版本 ${to}，请查看更新内容后决定是否更新`, `Update ${to} available — review details below`), "info");
+      }
+    } catch (e) {
+      toasts.show(i18n.t(`检查更新失败：${e instanceof Error ? e.message : String(e)}`, `Update check failed`), "error");
+    } finally {
+      checkingUpdate = false;
+    }
+  }
+
+  function applyCheckedUpdate() {
+    checkedInfo = null;
+    void app.install(installedMods.length ? installedMods.map((m) => m.id) : app.selection(), { ram: !!s?.ram });
+  }
+
+  function saveBrand() {
+    i18n.setBrandName(brandInput);
+    brandInput = i18n.brandName;
+    toasts.show(i18n.t(`已将软件名称更新为「${i18n.brandName}」`, `Renamed to ${i18n.brandName}`), "success");
+  }
+
+  function resetBrand() {
+    i18n.resetBrandName();
+    brandInput = i18n.brandName;
+    toasts.show(i18n.t("已恢复默认名称 tinkerglass", "Restored default name tinkerglass"), "info");
+  }
   const upd = $derived(app.update);
   // a crash notice can be dismissed; it comes back only for a different crash
   const dismissedKey = "tg.crash.dismissed";
@@ -106,8 +175,8 @@
         {:else if phase === "stopped"}
           <button class="primary" onclick={app.start} disabled={!!app.busy}><Icon name="play" size={18} /> {i18n.t("启动模组", "Start mods")}</button>
         {:else}
-          <button class="primary" onclick={reinstallLatest} disabled={!!app.busy} title={i18n.t("将当前最新中文固件包重新刷入眼镜（保留已有设置）", "Re-flash the latest bundle to the goggles")}>
-            <Icon name="download" size={18} /> {i18n.t("更新固件包", "Update bundle")}
+          <button class="primary" onclick={checkForUpdate} disabled={!!app.busy || checkingUpdate} title={i18n.t("检查眼镜内固件包是否为最新版本，若有新版本可先查看更新内容再决定是否更新", "Check for newer bundle updates")}>
+            <Icon name="sparkle" size={18} /> {checkingUpdate ? i18n.t("正在检查…", "Checking…") : i18n.t("检查更新", "Check update")}
           </button>
           <button onclick={app.restart} disabled={!!app.busy}><Icon name="refresh" size={18} /> {i18n.t("重启", "Restart")}</button>
           <button onclick={app.stop} disabled={!!app.busy}><Icon name="stop" size={18} /> {i18n.t("停止", "Stop")}</button>
@@ -153,6 +222,32 @@
         </div>
       {/if}
       <div><button class="ghost" onclick={dismissCrash}>{i18n.t("忽略提示", "Dismiss")}</button></div>
+    </div>
+  {/if}
+
+  {#if checkedInfo?.hasUpdate}
+    <div class="note info upd ios-enter">
+      <Icon name="sparkle" />
+      <strong>{i18n.t("检测到新版本固件包", "New version available")}：{checkedInfo.from} → {checkedInfo.to}</strong>
+      {#if checkedInfo.changedMods.length}
+        <ul class="small">
+          {#each checkedInfo.changedMods as item (item)}<li>{item}</li>{/each}
+        </ul>
+      {/if}
+      <div class="stack tight">
+        <span class="small"><strong>{i18n.t("本次更新内容：", "What's new:")}</strong></span>
+        <ul class="small">
+          {#each checkedInfo.notes as line (line)}<li>{line}</li>{/each}
+        </ul>
+      </div>
+      <div class="row">
+        <button class="primary" onclick={applyCheckedUpdate} disabled={!!app.busy}>
+          <Icon name="download" size={18} /> {i18n.t("确认立即更新", "Update now")}
+        </button>
+        <button class="ghost" onclick={() => (checkedInfo = null)} disabled={!!app.busy}>
+          {i18n.t("暂不更新", "Not now")}
+        </button>
+      </div>
     </div>
   {/if}
 
@@ -243,6 +338,17 @@
     <Logs />
   {:else}
     <div class="stack">
+      <div class="card ios-enter">
+        <div class="stack tight">
+          <h3>{i18n.t("自定义网站/控制台名称", "Custom App Name")}</h3>
+          <p class="small muted">{i18n.t("默认名称为 tinkerglass，你可以改成自己喜欢的名字（仅保存在当前浏览器/桌面端）。", "Defaults to tinkerglass. Rename the navbar and window title to anything you prefer.")}</p>
+        </div>
+        <div class="row">
+          <input type="text" maxlength="32" bind:value={brandInput} placeholder="tinkerglass" style="max-width: 260px;" />
+          <button type="button" class="primary" onclick={saveBrand}>{i18n.t("保存名称", "Save name")}</button>
+          <button type="button" class="ghost" onclick={resetBrand}>{i18n.t("恢复默认", "Reset")}</button>
+        </div>
+      </div>
       <div class="card">
         <div class="row between">
           <div class="stack tight">

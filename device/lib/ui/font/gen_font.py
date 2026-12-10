@@ -39,6 +39,7 @@ def collect_chars() -> list[str]:
     scan_paths = [
         REPO / "device" / "core" / "settings" / "settings.c",
         REPO / "device" / "lib" / "ui" / "draw.c",
+        REPO / "mods" / "analog" / "channels.c",
     ]
     for p in (REPO / "mods").glob("*/mod.json"):
         scan_paths.append(p)

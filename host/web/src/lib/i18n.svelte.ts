@@ -5,6 +5,17 @@ export type Lang = "zh" | "en";
 
 const KEY_LANG = "tg.lang";
 const KEY_CHOSEN = "tg.lang.chosen";
+const KEY_BRAND = "tg.brand.name";
+const DEFAULT_BRAND = "tinkerglass";
+
+function readBrandName(): string {
+  try {
+    const v = localStorage.getItem(KEY_BRAND)?.trim();
+    return v ? v : DEFAULT_BRAND;
+  } catch {
+    return DEFAULT_BRAND;
+  }
+}
 
 function readInitialLang(): Lang {
   if (typeof localStorage === "undefined") return "zh";
@@ -27,6 +38,22 @@ function readNeedsChoice(): boolean {
 class I18nStore {
   lang = $state<Lang>(readInitialLang());
   pickerOpen = $state<boolean>(readNeedsChoice());
+  brandName = $state<string>(readBrandName());
+
+  setBrandName(next: string) {
+    const cleaned = next.trim().slice(0, 32) || DEFAULT_BRAND;
+    this.brandName = cleaned;
+    try {
+      localStorage.setItem(KEY_BRAND, cleaned);
+    } catch { /* ignore private mode */ }
+    if (typeof document !== "undefined") {
+      document.title = `${cleaned} — G3 控制台`;
+    }
+  }
+
+  resetBrandName() {
+    this.setBrandName(DEFAULT_BRAND);
+  }
 
   get isZh(): boolean {
     return this.lang === "zh";

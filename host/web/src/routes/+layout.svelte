@@ -29,7 +29,7 @@
 </script>
 
 <svelte:head>
-  <title>tinkerglass</title>
+  <title>{i18n.brandName}</title>
   <!-- browser and installed-app title bar: the page background (app.css --bg; previews: --warn-soft) -->
   <meta name="theme-color" media="(prefers-color-scheme: light)" content={SOURCE === "preview" ? COLORS.warnSoft : COLORS.bg} />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content={SOURCE === "preview" ? DARK.warnSoft : DARK.bg} />
@@ -67,7 +67,7 @@
     <a class="brand" href={resolve("/")}>
       <!-- the two-lens mark of docs/images/mark.svg, in the theme's colours -->
       <svg viewBox="66 132 380 248" width="46" height="30" aria-hidden="true"><defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs><circle cx="190" cy="256" r="104" fill="none" stroke="url(#brand)" stroke-width="40"/><circle cx="190" cy="256" r="38" fill="var(--accent)"/><circle cx="322" cy="256" r="104" fill="none" stroke="url(#brand)" stroke-width="40" opacity="0.45"/></svg>
-      tinkerglass
+      {i18n.brandName}
     </a>
     <!-- the app is the centrepiece: always in the middle, the same on every page; it is lit
          while you are in it, and a green dot on its corner says the mods run (the dot is out of

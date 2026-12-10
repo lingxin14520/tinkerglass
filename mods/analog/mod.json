@@ -1,0 +1,35 @@
+{
+  "schema": 3,
+  "sdk": "^1.0.0",
+  "id": "analog",
+  "name": "模拟图传",
+  "version": "0.3.1",
+  "summary": "免外接接收机，直接调用 Goggles 3 内置 5.8G 射频接收模拟 FPV 图传。",
+  "description": "免外接模块接收 5.8G 模拟图传：在「切换机型」菜单中选择 ANALOG 即可进入模拟模式，在「更多 → 模拟图传」中可一键全频段搜频与切换频点。支持眼镜自带录像与相册回放，随时可切回 O4 数字图传（仅限 Goggles 3 固件 01.00.1600）。",
+  "authors": [{ "name": "MacieGx" }],
+  "license": "AGPL-3.0-or-later",
+  "links": { "source": "https://github.com/MacieGx/tinkerglass" },
+  "platforms": { "zv902": "1.0.1600" },
+  "default": true,
+  "maturity": "alpha",
+  "capabilities": [
+    "内置 5.8G 射频直收模拟图传（切回数字自动恢复原厂固件）",
+    "在原厂「切换机型」菜单中新增 ANALOG 选项",
+    "支持原厂录像与相册回放，模拟模式下保持屏幕常亮",
+    "在「更多」菜单中新增中文版「模拟图传」搜频换频界面"
+  ],
+  "assets": ["assets/icon.rgba", "assets/tile.rgba"],
+  "build": {
+    "bins": {
+      "channels": { "src": ["channels.c"], "use": ["ui"] }
+    }
+  },
+  "config": {
+    "bandwidth": { "type": "enum", "label": "接收带宽", "default": "20 MHz", "options": ["10 MHz", "20 MHz"], "live": true, "help": "20 MHz 色彩更好、噪点更少，弱信号增益切换时可能短暂定格约 0.5 秒后自动恢复。" },
+    "click_filter": { "type": "bool", "label": "噪点脉冲抑制", "default": true, "live": true, "help": "过滤弱信号产生的黑白雪花脉冲点，立即生效。" },
+    "temporal_filter": { "type": "bool", "label": "时域降噪", "default": true, "live": true, "help": "对画面静止区域进行帧间降噪，减少颗粒感，立即生效。" }
+  },
+  "menu": [
+    { "label": "模拟图传", "subtitle": "一键搜频与切换 5.8G 模拟频点", "run": "channels", "priority": 200, "icon": "assets/icon.rgba" }
+  ]
+}
