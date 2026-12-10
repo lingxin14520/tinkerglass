@@ -1,0 +1,25 @@
+{
+  "appId": "com.lingxin14520.tinkerglass",
+  "productName": "Tinkerglass G3 控制台",
+  "directories": {
+    "output": "release"
+  },
+  "electronVersion": "45.6.1",
+  "electronDist": "../g3-console/node_modules/electron/dist",
+  "asar": false,
+  "npmRebuild": false,
+  "extraMetadata": {
+    "main": "desktop/main.cjs"
+  },
+  "files": [
+    "desktop/*.cjs",
+    "host/web/build/**/*",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "artifactName": "Tinkerglass-G3-Console-Windows-${arch}.${ext}",
+  "win": {
+    "target": "portable",
+    "signAndEditExecutable": false
+  }
+}

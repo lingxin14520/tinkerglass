@@ -3,6 +3,7 @@
   // (developer, uninstall) one tab away. No pause switch: Stop plus start at power-on off does the
   // same; the kill switch (`tg boot never`) still shows here, with Resume, when it is on.
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import BootStart from "./BootStart.svelte";
   import ConsoleHub from "./ConsoleHub.svelte";
   import Developer from "./Developer.svelte";
@@ -59,7 +60,13 @@
     return () => { live = false; };
   });
   const sd = $derived(info ? sdCard(info.disks) : null);
-  const titles = { running: "Mods are running", starting: "Mods are starting", paused: "Mods are paused", stopped: "Mods are stopped", lost: "Lost the goggles" };
+  const titles = $derived({
+    running: i18n.t("模组运行中", "Mods are running"),
+    starting: i18n.t("模组启动中", "Mods are starting"),
+    paused: i18n.t("模组已暂停", "Mods are paused"),
+    stopped: i18n.t("模组已停止", "Mods are stopped"),
+    lost: i18n.t("眼镜连接已断开", "Lost the goggles"),
+  });
 </script>
 
 <div class="stack">
@@ -83,14 +90,14 @@
       </div>
       <div class="row acts">
         {#if phase === "lost"}
-          <button class="primary" onclick={app.reconnect} disabled={!!app.busy}><Icon name="plug" size={18} /> Reconnect</button>
+          <button class="primary" onclick={app.reconnect} disabled={!!app.busy}><Icon name="plug" size={18} /> {i18n.t("重新连接", "Reconnect")}</button>
         {:else if phase === "paused"}
-          <button class="primary" onclick={() => app.safeMode(false)} disabled={!!app.busy}><Icon name="play" size={18} /> Resume mods</button>
+          <button class="primary" onclick={() => app.safeMode(false)} disabled={!!app.busy}><Icon name="play" size={18} /> {i18n.t("恢复模组", "Resume mods")}</button>
         {:else if phase === "stopped"}
-          <button class="primary" onclick={app.start} disabled={!!app.busy}><Icon name="play" size={18} /> Start mods</button>
+          <button class="primary" onclick={app.start} disabled={!!app.busy}><Icon name="play" size={18} /> {i18n.t("启动模组", "Start mods")}</button>
         {:else}
-          <button onclick={app.restart} disabled={!!app.busy}><Icon name="refresh" size={18} /> Restart</button>
-          <button onclick={app.stop} disabled={!!app.busy}><Icon name="stop" size={18} /> Stop</button>
+          <button onclick={app.restart} disabled={!!app.busy}><Icon name="refresh" size={18} /> {i18n.t("重启", "Restart")}</button>
+          <button onclick={app.stop} disabled={!!app.busy}><Icon name="stop" size={18} /> {i18n.t("停止", "Stop")}</button>
         {/if}
       </div>
     </div>
@@ -164,10 +171,10 @@
   {/if}
 
   <div class="tabs" role="tablist">
-    <button role="tab" aria-selected={tab === "mods"} class:active={tab === "mods"} onclick={() => (tab = "mods")}><Icon name="puzzle" size={17} /> Mods</button>
-    <button role="tab" aria-selected={tab === "console"} class:active={tab === "console"} onclick={() => (tab = "console")}><Icon name="monitor" size={17} /> VR 操控 · Via · 手机投屏</button>
-    <button role="tab" aria-selected={tab === "logs"} class:active={tab === "logs"} onclick={() => (tab = "logs")}><Icon name="log" size={17} /> Logs</button>
-    <button role="tab" aria-selected={tab === "more"} class:active={tab === "more"} onclick={() => (tab = "more")}><Icon name="settings" size={17} /> More</button>
+    <button role="tab" aria-selected={tab === "mods"} class:active={tab === "mods"} onclick={() => (tab = "mods")}><Icon name="puzzle" size={17} /> {i18n.t("模组管理", "Mods")}</button>
+    <button role="tab" aria-selected={tab === "console"} class:active={tab === "console"} onclick={() => (tab = "console")}><Icon name="monitor" size={17} /> {i18n.t("VR 操控 · Via · 手机投屏", "VR · Via · Phone Cast")}</button>
+    <button role="tab" aria-selected={tab === "logs"} class:active={tab === "logs"} onclick={() => (tab = "logs")}><Icon name="log" size={17} /> {i18n.t("日志", "Logs")}</button>
+    <button role="tab" aria-selected={tab === "more"} class:active={tab === "more"} onclick={() => (tab = "more")}><Icon name="settings" size={17} /> {i18n.t("更多设置", "More")}</button>
   </div>
 
   {#if tab === "mods"}

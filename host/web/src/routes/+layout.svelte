@@ -4,7 +4,9 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import Icon from "#web/components/Icon.svelte";
+  import LanguageModal from "#web/components/LanguageModal.svelte";
   import ToastStack from "#web/components/ToastStack.svelte";
   import UpdateNotice from "#web/components/UpdateNotice.svelte";
   import { connection } from "#web/connection.svelte.ts";
@@ -71,13 +73,16 @@
          while you are in it, and a green dot on its corner says the mods run (the dot is out of
          the layout flow, so the header never changes size or moves) -->
     <a class="app" href={resolve("/app")} aria-current={here("/app/")}>
-      <Icon name={connection.connected ? "monitor" : "plug"} size={18} /> App
-      {#if running}<span class="dot live" title="The mods are running"></span><span class="sr">(the mods are running)</span>{/if}
+      <Icon name={connection.connected ? "monitor" : "plug"} size={18} /> {i18n.t("控制台", "App")}
+      {#if running}<span class="dot live" title={i18n.t("模组运行中", "The mods are running")}></span><span class="sr">(running)</span>{/if}
     </a>
     <nav class="row">
-      <a href={resolve("/console")} aria-current={here("/console/")}>VR与投屏</a>
-      <a href={resolve("/mods")} aria-current={here("/mods/")}>Mods</a>
-      <a class="hide-xs" href={resolve("/about")} aria-current={here("/about/")}>About</a>
+      <a href={resolve("/console")} aria-current={here("/console/")}>{i18n.t("VR与投屏", "VR & Cast")}</a>
+      <a href={resolve("/mods")} aria-current={here("/mods/")}>{i18n.t("模组", "Mods")}</a>
+      <a class="hide-xs" href={resolve("/about")} aria-current={here("/about/")}>{i18n.t("关于", "About")}</a>
+      <button type="button" class="lang-btn" onclick={() => i18n.openPicker()} title={i18n.t("切换语言", "Switch language")}>
+        {i18n.isZh ? "中文" : "EN"}
+      </button>
     </nav>
   </div>
 </header>
@@ -123,6 +128,7 @@
 
 <UpdateNotice />
 <ToastStack />
+<LanguageModal />
 
 <style>
   /* stay on screen while scrolling, on every page */
@@ -153,6 +159,7 @@
   nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
   nav a:hover { color: var(--ink); background: var(--accent-soft); }
   nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+  .lang-btn { min-height: 32px; padding: 4px 12px; font-size: 12.5px; background: var(--surface-2); border-color: var(--line); }
   .app { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 10px 26px; border-radius: 999px; font-weight: 720; font-size: 16px; text-decoration: none;
     background: var(--accent) var(--grad); color: var(--accent-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), var(--glow);
     transition: box-shadow 0.2s, transform 0.15s, filter 0.15s; }

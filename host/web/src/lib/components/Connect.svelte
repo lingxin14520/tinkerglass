@@ -1,43 +1,55 @@
 <script lang="ts">
-  // Start: connect the goggles. One button; the stages show while it works, and a second
-  // click is asked for only when the browser needs a fresh permission for the ADB device.
+  // Start: connect the goggles. Defaults to Chinese (i18n.t), seamlessly switches to English.
   import { app, type ConnectStage } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import Icon from "./Icon.svelte";
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const mobile = /iPhone|iPad|iPod|Android/.test(ua);
-  const tap = mobile ? "tap" : "click";
-  const stages: [ConnectStage, string][] = [
-    ["usb", "Unlocking the goggles' USB access"],
-    ["waiting", "Waiting for the goggles to reconnect"],
-    ["reading", "Reading what's on the goggles"],
-  ];
+  const stages = $derived<[ConnectStage, string][]>([
+    ["usb", i18n.t("正在解锁眼镜 USB 访问（DUML）", "Unlocking the goggles' USB access")],
+    ["waiting", i18n.t("等待眼镜重新枚举连接", "Waiting for the goggles to reconnect")],
+    ["reading", i18n.t("正在读取眼镜上的已装模组与状态", "Reading what's on the goggles")],
+  ]);
   const at = $derived(stages.findIndex(([k]) => k === app.stage));
   const connecting = $derived(app.screen === "connecting");
 </script>
 
-<div class="connect card">
+<div class="connect card ios-enter">
   <div class="head">
     <span class="badge"><Icon name="goggles" size={30} /></span>
     <div class="stack tight">
-      <span class="eyebrow">Get started</span>
-      <h2>{app.needClick ? "One more click" : connecting ? "Connecting…" : "Connect your goggles"}</h2>
+      <span class="eyebrow">{i18n.t("开始使用", "Get started")}</span>
+      <h2>
+        {app.needClick
+          ? i18n.t("再点一次完成授权", "One more click")
+          : connecting
+            ? i18n.t("正在连接眼镜…", "Connecting…")
+            : i18n.t("连接你的 DJI Goggles 3", "Connect your goggles")}
+      </h2>
     </div>
   </div>
 
   {#if app.disconnected && !connecting && !app.needClick}
     <div class="note info" role="status">
       <Icon name="unlink" />
-      <strong>Disconnected</strong>
-      <span>This page let go of the USB connection, nothing else. Nothing on the goggles changed: the mods, start at
-        power-on and every setting are as they were. Other programs (adb, ./tg, eyepiece-pc) can use the connection now.
-        Connect again any time.</span>
+      <strong>{i18n.t("已断开 USB 连接", "Disconnected")}</strong>
+      <span>
+        {i18n.t(
+          "已释放 USB 占用，眼镜上已运行的模组和所有设置均保持不变。其他程序（adb、eyepiece-pc 等）现在可以直接使用眼镜，随时可再次连接。",
+          "This page let go of the USB connection, nothing else. Nothing on the goggles changed. Other programs can use the connection now.",
+        )}
+      </span>
     </div>
   {/if}
 
   {#if app.needClick}
-    <p>The goggles restarted their USB connection in a new mode. {mobile ? "Tap" : "Click"} below and choose them in the list once more
-      (they may show up under a different name).</p>
+    <p>
+      {i18n.t(
+        "眼镜已切换至新 USB 模式，请再次点击下方按钮并在列表中选中眼镜。",
+        "The goggles restarted their USB connection in a new mode. Click below and choose them in the list once more.",
+      )}
+    </p>
   {:else if connecting}
     <ol class="stages" aria-live="polite">
       {#each stages as [key, label], i (key)}
@@ -48,18 +60,20 @@
     </ol>
   {:else}
     <ol class="how">
-      <li>Switch the goggles on and wait for their menu.</li>
-      <li>Plug them into this {mobile ? "phone" : "computer"} with a USB-C cable.</li>
-      <li>{mobile ? "Tap" : "Click"} Connect and choose the goggles in the list.</li>
+      <li>{i18n.t("打开 DJI Goggles 3 电源，等待进入主界面。", "Switch the goggles on and wait for their menu.")}</li>
+      <li>{i18n.t(`用 USB-C 数据线将眼镜连接到本${mobile ? "手机" : "电脑"}。`, `Plug them into this ${mobile ? "phone" : "computer"} with a USB-C cable.`)}</li>
+      <li>{i18n.t("点击下方「连接设备」，在弹窗中选中飞行眼镜即可。", "Click Connect and choose the goggles in the list.")}</li>
     </ol>
   {/if}
 
   <div class="row">
     {#if app.needClick}
-      <button class="primary big" onclick={app.pickDevice} disabled={!!app.busy}><Icon name="plug" /> Choose the goggles</button>
+      <button class="primary big" onclick={app.pickDevice} disabled={!!app.busy}>
+        <Icon name="plug" /> {i18n.t("选择飞行眼镜", "Choose the goggles")}
+      </button>
     {:else}
       <button class="primary big" onclick={app.connect} disabled={!!app.busy}>
-        <Icon name="plug" /> {connecting ? "Connecting…" : "Connect"}
+        <Icon name="plug" /> {connecting ? i18n.t("连接中…", "Connecting…") : i18n.t("连接设备", "Connect")}
       </button>
     {/if}
   </div>
@@ -67,21 +81,22 @@
   {#if app.claimError !== null && !connecting}
     <div class="note bad" role="alert">
       <Icon name="alert" />
-      <strong>Could not access the goggles over USB</strong>
+      <strong>{i18n.t("无法通过 USB 访问飞行眼镜", "Could not access the goggles over USB")}</strong>
       {#if app.claimError}<span class="small muted">{app.claimError}</span>{/if}
       <ul class="claim-list small">
         {#if !mobile}
-          <li><strong>Windows:</strong> Interface 4 needs the <b>WinUSB</b> driver. Open <a href="https://zadig.akeo.ie" target="_blank" rel="noopener">Zadig</a>,
-            <b>Options → List All Devices</b>, select <b>BULK Interface (Interface 4)</b> (<code>2CA3 0020 04</code>), choose <b>WinUSB</b>, click <b>Replace Driver</b>, then replug.
-            Also close DJI Assistant, any running <code>adb</code> (<code>adb kill-server</code>), or another tab using the goggles.</li>
-          <li><strong>Linux:</strong> Run these two commands, then replug the goggles:
-            <pre class="cmd">echo 'SUBSYSTEM=="usb", ATTR&#123;idVendor&#125;=="2ca3", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/51-dji-goggles.rules
-sudo udevadm control --reload</pre></li>
+          <li>
+            <strong>Windows：</strong>
+            {i18n.t(
+              "接口 4 需要安装 WinUSB 驱动。打开 Zadig → Options → List All Devices → 选择 BULK Interface (Interface 4) (2CA3 0020 04) → 选 WinUSB → 点击 Replace Driver 后重插。同时关闭 DJI Assistant 或正在运行的 adb。",
+              "Interface 4 needs the WinUSB driver via Zadig (BULK Interface 4, 2CA3 0020 04), and close DJI Assistant or adb.",
+            )}
+          </li>
         {:else}
-          <li>Another app on this phone may be holding the USB connection, or USB access was denied. Unplug and replug the goggles and try again.</li>
+          <li>{i18n.t("手机上可能有其他应用占用了 USB，请重插数据线后重试。", "Another app may hold the USB connection. Unplug and replug, then try again.")}</li>
         {/if}
       </ul>
-      <div><button class="link" onclick={() => (app.claimError = null)}>Dismiss</button></div>
+      <div><button class="link" onclick={() => (app.claimError = null)}>{i18n.t("关闭提示", "Dismiss")}</button></div>
     </div>
   {/if}
 
@@ -89,30 +104,29 @@ sudo udevadm control --reload</pre></li>
     <div class="help">
       {#if !mobile && app.claimError === null}
         <details>
-          <summary>Windows: the goggles don't show up in the list</summary>
-          <p class="small">Install the WinUSB driver once: open <a href="https://zadig.akeo.ie">Zadig</a>, Options → List All Devices, choose
-            <b>BULK Interface (Interface 4)</b> (USB ID 2CA3 0020 04), WinUSB, Install or Replace Driver. Only interface 4 is needed.
-            Then replug the goggles and reload this page.</p>
-          <p class="small">Still missing after Connect? Close other programs that use the goggles, e.g. a running <code>adb</code>
-            (<code>adb kill-server</code>): on Windows only one program can use them at a time.</p>
-        </details>
-        <details>
-          <summary>Linux: permission denied or goggles don't connect</summary>
-          <p class="small">Run these two commands, then replug the goggles:</p>
-          <pre class="cmd">echo 'SUBSYSTEM=="usb", ATTR&#123;idVendor&#125;=="2ca3", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/51-dji-goggles.rules
-sudo udevadm control --reload</pre>
+          <summary>{i18n.t("Windows：列表里找不到飞行眼镜怎么办？", "Windows: the goggles don't show up in the list")}</summary>
+          <p class="small">
+            {i18n.t(
+              "首次使用需用 Zadig 安装一次 WinUSB 驱动：打开 Zadig → Options → List All Devices → 选 BULK Interface (Interface 4)（USB ID 2CA3 0020 04）→ 选 WinUSB → 点击 Install / Replace Driver，然后重插眼镜即可。",
+              "Install the WinUSB driver once using Zadig on BULK Interface (Interface 4) (2CA3 0020 04), then replug.",
+            )}
+          </p>
         </details>
       {/if}
       <details>
-        <summary>What does connecting do?</summary>
-        <p class="small">It turns on the goggles' developer access over USB (ADB), the way DJI's own tools do, and reads what is
-          installed. Nothing on the goggles changes until you {tap} Install. A restart of the goggles turns the access off again.</p>
+        <summary>{i18n.t("连接操作会对眼镜做什么？", "What does connecting do?")}</summary>
+        <p class="small">
+          {i18n.t(
+            "仅通过标准 DUML 指令临时开启 USB 调试（ADB）并读取眼镜状态。在你主动点击「安装」之前不会修改任何文件，眼镜重启后自动恢复原状。",
+            "It turns on developer USB access (ADB) and reads what is installed. Nothing changes until you install; restarting turns ADB off again.",
+          )}
+        </p>
       </details>
     </div>
   {/if}
 
   {#if app.lines.length && (app.needClick || app.error)}
-    <details><summary>Details</summary><pre class="log">{app.lines.join("\n")}</pre></details>
+    <details><summary>{i18n.t("详细日志", "Details")}</summary><pre class="log">{app.lines.join("\n")}</pre></details>
   {/if}
 </div>
 
@@ -135,6 +149,5 @@ sudo udevadm control --reload</pre>
   .help p { padding: 6px 0 4px; }
   .claim-list { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 6px; min-width: 0; }
   .claim-list li { min-width: 0; }
-  .cmd { margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
   @media (max-width: 600px) { .connect { padding: 20px; } .connect .big { width: 100%; } }
 </style>
