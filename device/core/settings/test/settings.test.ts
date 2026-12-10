@@ -135,7 +135,7 @@ function notePixels(ppm: string) {
   for (let y = 136; y < 206; y++)
     for (let x = 1300; x < 1554; x++) {
       const i = off + (y * 1920 + x) * 3;
-      if (b[i] === 0x5f && b[i + 1] === 0xd4 && b[i + 2] === 0xc4) n++;
+      if (b[i] === 0x00 && b[i + 1] === 0x7a && b[i + 2] === 0xff) n++;
     }
   return n;
 }
@@ -178,7 +178,7 @@ test("an Apply that cannot be saved shows Not applied in red", () => {
   assert.equal(notePixels(join(dir, "f-09.ppm")), 0, "not the accent");
   const px = pixels(join(dir, "f-09.ppm"));
   let red = 0;
-  for (let y = 136; y < 206; y++) for (let x = 1300; x < 1554; x++) if (px(x, y).join() === "229,83,75") red++;
+  for (let y = 136; y < 206; y++) for (let x = 1300; x < 1554; x++) if (px(x, y).join() === "255,59,48") red++;
   assert.ok(red > 1000, "a red pill");
 });
 
@@ -187,16 +187,16 @@ test("a long title ends before the note and inside the pane", () => {
   const r = root(undefined, bundle(long));
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, `${RAIL},OK,RIGHT,DOWN,DOWN,OK,TIMEOUT,BACK,BACK`, join(dir, "f-%02d.ppm"));
-  const bright = ([red, green, blue]: number[]) => red >= 0xc0 && green >= 0xc0 && blue >= 0xc0;
+  const dark = ([red, green, blue]: number[]) => red <= 0x60 && green <= 0x60 && blue <= 0x60;
   const noted = pixels(join(dir, "f-09.ppm"));
   let pill = 1554;
-  for (let x = 900; x < 1554; x++) if (noted(x, 168).join() === "95,212,196") { pill = x; break; }
+  for (let x = 900; x < 1554; x++) if (noted(x, 168).join() === "0,122,255") { pill = x; break; }
   assert.ok(pill < 1500, "the note is there");
   for (let y = 128; y < 206; y++)
-    for (let x = pill - 20; x < pill; x++) assert.ok(!bright(noted(x, y)), `title at ${x},${y}, the note starts at ${pill}`);
+    for (let x = pill - 20; x < pill; x++) assert.ok(!dark(noted(x, y)), `title at ${x},${y}, the note starts at ${pill}`);
   const plain = pixels(join(dir, "f-10.ppm"));
   for (let y = 128; y < 206; y++)
-    for (let x = 1554; x < 1920; x++) assert.ok(!bright(plain(x, y)), `title at ${x},${y}, past the pane`);
+    for (let x = 1554; x < 1920; x++) assert.ok(!dark(plain(x, y)), `title at ${x},${y}, past the pane`);
 });
 
 test("leaving without a change writes nothing and requests no reload", () => {
@@ -311,11 +311,11 @@ test("a setting shows only while its when holds, as edited on the page; the focu
 test("System: every action says what it does, and every row is red", () => {
   const r = root();
   assert.deepEqual(last(r, SYSTEM).items.map((i) => i.label),
-    ["Reboot goggles", "Stop Tinkerglass until reboot", "Turn off Tinkerglass permanently"]);
+    ["重启飞行眼镜", "临时停止 Tinkerglass（重启恢复）", "永久关闭 Tinkerglass"]);
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, SYSTEM, join(dir, "f-%02d.ppm"));
   // row 0 has the focus; rows 1 and 2 are the ones that were not red
-  for (const y of [327, 433]) assert.ok(count(lastFrame(dir, "f-"), 700, y, 1500, y + 96, [0xff, 0x6b, 0x6b]) > 50, `row at ${y}`);
+  for (const y of [327, 433]) assert.ok(count(lastFrame(dir, "f-"), 700, y, 1500, y + 96, [0xff, 0x3b, 0x30]) > 50, `row at ${y}`);
 });
 
 test("Stop asks first: Back keeps the mods running, OK stops them", () => {
@@ -337,7 +337,7 @@ test("Turn off reports what it could not do: the console stays to retry a failed
   const s = screens(r, `${OFF},BACK,BACK`);
   assert.ok(existsSync(tg(r, "state/disabled")), "off at power-on");
   assert.deepEqual(s.map((x) => x.note).filter(Boolean), ["Off at power-on, not stopped"]);
-  assert.deepEqual([s.at(-1)!.title, s.at(-1)!.content], ["System", false], "still open: the first Back went to the rail");
+  assert.deepEqual([s.at(-1)!.title, s.at(-1)!.content], ["系统", false], "still open: the first Back went to the rail");
   rmSync(tg(r, "run/stop.req"), { recursive: true });
   const again = screens(r, `${OFF},BACK,BACK`);
   assert.ok(existsSync(tg(r, "run/stop.req")), "the retry stops the mods");
@@ -494,7 +494,7 @@ test("Apps: a toggle is a switch that asks core.menu to run it; an app opens and
     const r = withMenu();
     const s = last(r, `${APPS},DOWN,${key},BACK,BACK`);
     assert.equal(launched(r), "stream.0\n");
-    assert.equal(s.title, "Apps");
+    assert.equal(s.title, "应用");
   }
   const r = withMenu();
   const apps = last(r, `${APPS},BACK,BACK`);
@@ -535,7 +535,7 @@ test("an app whose request cannot be written keeps the console open, to try agai
   rmSync(menuDir(r), { recursive: true });
   const s = screens(r, `${APPS},OK,BACK,BACK`);
   assert.deepEqual(s.map((x) => x.note).filter(Boolean), ["Not started"]);
-  assert.deepEqual([s.at(-1)!.title, s.at(-1)!.content], ["Apps", false], "still open: the first Back went to the rail");
+  assert.deepEqual([s.at(-1)!.title, s.at(-1)!.content], ["应用", false], "still open: the first Back went to the rail");
   mkdirSync(menuDir(r));
   run(r, `${APPS},OK`);
   assert.equal(launched(r), "pcdisplay.0\n", "OK again starts it");
@@ -590,26 +590,26 @@ test("a reload that cannot be requested at closing withdraws the apps handed on 
 test("keys: the rail and the content stop at their ends; Right or OK enters, Left or Back leaves, Back on the rail closes", () => {
   const r = withMenu();
   assert.deepEqual(screens(r, "UP,DOWN,DOWN,DOWN,DOWN,DOWN,BACK").map((s) => s.title),
-    ["Home", "Home", "Apps", "Settings", "Logs", "System", "System"], "no wrap at either end");
-  assert.equal(last(r, `${APPS},LEFT,DOWN,BACK`).title, "Settings", "Left returns to the rail");
-  assert.equal(last(r, `${APPS},BACK,DOWN,BACK`).title, "Settings", "Back in the content returns to the rail");
+    ["主页", "主页", "应用", "设置", "日志", "系统", "系统"], "no wrap at either end");
+  assert.equal(last(r, `${APPS},LEFT,DOWN,BACK`).title, "设置", "Left returns to the rail");
+  assert.equal(last(r, `${APPS},BACK,DOWN,BACK`).title, "设置", "Back in the content returns to the rail");
   const s = last(r, `${APPS},UP,UP`);
   assert.equal(s.items.find((i) => i.sel)?.label, "PC Display", "Up at the first row stays there");
   const down = last(r, `${APPS},DOWN,DOWN,DOWN`);
   assert.equal(down.items.find((i) => i.sel)?.label, "Stream", "Down at the last row stays there");
-  assert.equal(last(r, "BACK,OK").title, "Home", "Back on the rail closes: the OK after it is never read");
+  assert.equal(last(r, "BACK,OK").title, "主页", "Back on the rail closes: the OK after it is never read");
 });
 
 test("a page with nothing to select is not entered: Home without errors, an empty Apps", () => {
   const r = withMenu();
   assert.deepEqual(screens(r, "OK,RIGHT,DOWN").map((s) => [s.title, s.content]),
-    [["Home", false], ["Home", false], ["Home", false], ["Apps", false]], "OK and Right do nothing on Home");
+    [["主页", false], ["主页", false], ["主页", false], ["应用", false]], "OK and Right do nothing on Home");
   const none = withMenu(background);
-  assert.deepEqual(screens(none, "DOWN,OK").map((s) => [s.title, s.content]), [["Home", false], ["Apps", false], ["Apps", false]], "an empty Apps stays on the rail");
+  assert.deepEqual(screens(none, "DOWN,OK").map((s) => [s.title, s.content]), [["主页", false], ["应用", false], ["应用", false]], "an empty Apps stays on the rail");
   const log = join(r, "data/tinkerglass/log/tinkerglass.log");
   writeFileSync(log, "2026-12-06T05:30:02.000Z E menu[9] broke\n");
   assert.deepEqual(screens(r, "OK,BACK").map((s) => [s.title, s.content]),
-    [["Home", false], ["Home", true], ["Home", false]], "with an error to open Home is entered");
+    [["主页", false], ["主页", true], ["主页", false]], "with an error to open Home is entered");
 });
 
 test("a live setting is saved as it changes, before the page is left", () => {
@@ -637,12 +637,12 @@ test("the rail's mark is the SVG's: two lenses, the front one with a dot, a teal
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(root(), "", join(dir, "f-%02d.ppm"));
   const at = pixels(lastFrame(dir, "f-"));
-  assert.deepEqual(at(405, 132), [0x5f, 0xd4, 0xc4], "the dot sits in the front lens's centre");
-  const [, topG] = at(394, 122), [, , lowB] = at(416, 143);
-  assert.ok(topG >= 0xc8, "the ring starts teal at its top left");
-  assert.ok(lowB >= 0xe0, "and ends blue at its bottom right");
+  assert.deepEqual(at(405, 132), [0x00, 0x7a, 0xff], "the dot sits in the front lens's centre");
+  const [, , topB] = at(394, 122), [, lowG, lowB] = at(416, 143);
+  assert.ok(topB >= 0xe0, "the ring starts iOS blue at its top left");
+  assert.ok(lowG >= 0x90 && lowB >= 0xd0, "and ends sky blue at its bottom right");
   const [, backG] = at(437, 132), [, frontG] = at(391, 132);
-  assert.ok(backG > 0x40 && backG < frontG - 40, "the back ring is the same colour at 45 %");
+  assert.ok(backG > frontG + 20, "the back ring is faded over the light rail");
 });
 
 test("the rail previews a category while it has the keys, and Right opens it", () => {
@@ -650,7 +650,7 @@ test("the rail previews a category while it has the keys, and Right opens it", (
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, "UP,DOWN,DOWN,BACK", join(dir, "f-%02d.ppm"));
   // f-2 is the rail on Home, f-3 the rail on Apps: the title follows the rail
-  const TITLE = [0xe8, 0xf1, 0xf1];
+  const TITLE = [0x1c, 0x1c, 0x1e];
   const home = count(join(dir, "f-02.ppm"), 690, 130, 1300, 205, TITLE);
   const apps = count(join(dir, "f-03.ppm"), 690, 130, 1300, 205, TITLE);
   assert.notEqual(home, apps, "the title follows the rail");
@@ -672,7 +672,7 @@ test("Logs: warnings and errors by default, each level in its own colour", () =>
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, `${LOGS},BACK,BACK`, join(dir, "logs-%02d.ppm"));
   const frame = lastFrame(dir, "logs-");
-  const RED = [0xff, 0x6b, 0x6b], AMBER = [0xff, 0xb0, 0x20];
+  const RED = [0xff, 0x3b, 0x30], AMBER = [0xff, 0xb0, 0x20];
   assert.ok(count(frame, 700, 300, 1560, 900, RED) > 50, "the error's badge is red");
   assert.ok(count(frame, 700, 300, 1560, 900, AMBER) > 50, "the warning's badge is amber");
 });
@@ -695,7 +695,7 @@ test("Logs filters: level steps, the mod filter lists the components, sources sw
   assert.deepEqual(of(own, K.FILTER).map((i) => i.label), ["Bridge", "All levels"]);
   assert.deepEqual(of(own, K.LOG).map((i) => i.label), ["listening on 47800"]);
   const away = last(r, `${LOGS},RIGHT,LEFT,LEFT,DOWN`);
-  assert.deepEqual([away.title, away.content], ["System", false], "Left on the first filter returns to the rail");
+  assert.deepEqual([away.title, away.content], ["系统", false], "Left on the first filter returns to the rail");
 });
 
 test("Logs keys: Left and Right walk the filters, Down enters the lines, Up returns to the filter last used", () => {
@@ -750,7 +750,7 @@ test("recent errors: the two newest across sources; OK opens Logs at that error"
   assert.deepEqual(of(home, K.ALERT).map((i) => [i.label, i.value]),
     [["settings  ·  newest error", "05:30:05"], ["stream  ·  middle error", "05:30:04"]]);
   const jump = last(r, "RIGHT,OK");
-  assert.equal(jump.title, "Logs");
+  assert.equal(jump.title, "日志");
   assert.equal(of(jump, K.FILTER)[1].label, "Warnings + errors", "the jump keeps the level");
   assert.deepEqual(of(jump, K.LOG).map((i) => i.label), ["settings: newest error", "menu: first error"]);
   assert.equal(jump.items.find((i) => i.sel)?.label, "settings: newest error");
@@ -864,7 +864,7 @@ test("the last category and its row come back on the next open", () => {
   run(r, `${RAIL},DOWN,BACK,BACK`);
   assert.match(readFileSync(remember(r), "utf8"), /^2 0 /, "Settings, on the rail");
   const again = screens(r, "OK", true);
-  assert.deepEqual([again[0].title, again[0].content], ["Settings", false]);
+  assert.deepEqual([again[0].title, again[0].content], ["设置", false]);
   assert.equal(again[1].items.find((i) => i.sel)?.label, "Background");
   writeFileSync(remember(r), "2 1 0 0 99999 0 0\n");
   const legacy = screens(r, "OK,LEFT,BACK", true);
@@ -874,7 +874,7 @@ test("the last category and its row come back on the next open", () => {
 
 test("only pages with staged fields have an Apply bar", () => {
   assert.equal(of(last(root(undefined, bundle(tones)), `${RAIL},OK`), K.BAR).length, 0);
-  assert.deepEqual(of(last(root(), `${RAIL},OK,RIGHT`), K.BAR).map((i) => [i.label, i.value]), [["Apply changes", "1"]]);
+  assert.deepEqual(of(last(root(), `${RAIL},OK,RIGHT`), K.BAR).map((i) => [i.label, i.value]), [["应用修改", "1"]]);
 });
 
 test("a crowded tail keeps the latest errors, across midnight and source boundaries", () => {

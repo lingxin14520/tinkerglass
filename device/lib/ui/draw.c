@@ -529,9 +529,9 @@ static void draw_alert(tg_ui *ui, const tg_ui_item *it, pb r, int focused) {
 
 static void draw_log(tg_ui *ui, const tg_ui_item *it, pb r, int focused) {
     int lvl = it->level;
-    uint32_t lc = lvl == 2 ? C_DANGER : lvl == 1 ? TG_UI_DOT_AMBER : 0xff4f6366u;
-    uint32_t tc = lvl == 2 ? 0xffffb4b4u : lvl == 1 ? 0xffffd98au : 0xffc9d4d5u;
-    if (lvl) tg_ui_rect(ui, r.x, r.y + 1, r.w, r.h - 2, 8, lvl == 2 ? 0x30e5484du : 0x22ffb020u);
+    uint32_t lc = lvl == 2 ? C_DANGER : lvl == 1 ? TG_UI_DOT_AMBER : 0xff636366u;
+    uint32_t tc = lvl == 2 ? 0xffc62828u : lvl == 1 ? 0xff9a5800u : C_TEXT;
+    if (lvl) tg_ui_rect(ui, r.x, r.y + 1, r.w, r.h - 2, 8, lvl == 2 ? 0x1aff3b30u : 0x1eff9f0au);
     if (focused) tg_ui_outline(ui, r.x, r.y + 1, r.w, r.h - 2, 8, 2, C_ACCENT);
     int mh = tg_ui_line_height(ui, TG_FONT_MONO), ty = r.y + (r.h - mh) / 2 + 1;
     const char *tag = lvl == 2 ? "ERR" : lvl == 1 ? "WRN" : "INF";
@@ -718,16 +718,16 @@ static int first_visible(const tg_ui_item *items, int n, int target, int height)
 
 static const char *pane_keys(const tg_ui_item *it) {
     switch (it->kind) {
-    case TG_ITEM_SUBMENU: return "OK  open";
-    case TG_ITEM_TOGGLE: return "OK  switch";
-    case TG_ITEM_CHOICE: return "‹ ›  change";
-    case TG_ITEM_PICKER: return "‹ ›  change   ·   OK  list";
-    case TG_ITEM_SLIDER: return "‹ ›  adjust   ·   OK  step";
-    case TG_ITEM_ACTION: return "OK  run";
-    case TG_ITEM_BAR: return "OK  apply";
-    case TG_ITEM_ALERT: return "OK  open";
-    case TG_ITEM_LOG: return "OK  show the line   ·   UP/DOWN  scroll";
-    case TG_ITEM_FILTER: return "OK  list   ·   ‹ ›  filters   ·   DOWN  lines";
+    case TG_ITEM_SUBMENU: return "确定/扳机  打开";
+    case TG_ITEM_TOGGLE: return "确定/扳机  开关";
+    case TG_ITEM_CHOICE: return "左右  切换";
+    case TG_ITEM_PICKER: return "左右  切换   ·   确定  列表";
+    case TG_ITEM_SLIDER: return "左右  调节   ·   确定  步进";
+    case TG_ITEM_ACTION: return "确定/扳机  执行";
+    case TG_ITEM_BAR: return "确定/扳机  应用";
+    case TG_ITEM_ALERT: return "确定/扳机  查看";
+    case TG_ITEM_LOG: return "确定  查看详情   ·   上下  滚动";
+    case TG_ITEM_FILTER: return "确定  筛选   ·   左右  切换   ·   下  查看日志";
     default: return NULL;
     }
 }

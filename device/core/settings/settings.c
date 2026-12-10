@@ -527,7 +527,7 @@ static void build_home(frame_t *f) {
                                            .tag = c->viewer ? (*c->what ? c->what : "watching") : NULL });
         }
     }
-    add(f, (tg_ui_item){ .label = "RECENT ERRORS", .kind = TG_ITEM_HEADER });
+    add(f, (tg_ui_item){ .label = "近期错误", .kind = TG_ITEM_HEADER });
     if (!g_nerr)
         add(f, (tg_ui_item){ .label = "运行正常，无错误日志", .kind = TG_ITEM_NOTE });
     f->first_line = f->n;
@@ -562,9 +562,9 @@ static void build_mods(frame_t *f) {
 }
 
 static const struct { const char *label, *question, *consequence, *ok; int danger; } actions[] = {
-    { "Reboot goggles", "Reboot the goggles?", "The mods start again after the reboot.", "Reboot", 1 },
-    { "Stop Tinkerglass until reboot", "Stop Tinkerglass?", "The mods stop now and start again after the next reboot. Settings stay.", "Stop", 0 },
-    { "Turn off Tinkerglass permanently", "Turn off Tinkerglass?", "It stays off after reboots, until you turn it on from the PC.", "Turn off", 1 },
+    { "重启飞行眼镜", "确定重启飞行眼镜？", "重启后已安装的模组将自动重新启动。", "重启", 1 },
+    { "临时停止 Tinkerglass（重启恢复）", "临时停止 Tinkerglass？", "模组将立即停止，下次重启后恢复运行，设置不会丢失。", "停止", 0 },
+    { "永久关闭 Tinkerglass", "永久关闭 Tinkerglass？", "重启后将保持关闭，直到再次通过电脑开启。", "关闭", 1 },
 };
 
 static void build_page(frame_t *f, modset_t *m) {
@@ -906,12 +906,12 @@ static void render(tg_ui *ui, console_t *c, frame_t *f) {
                                                          .dot = TONE_DOT[h->live ? h->st.tone : TG_TONE_GREY] };
     }
     tg_ui_head head = { .title = tabs[c->tab].label, .note = c->note, .note_failed = c->failed };
-    const char *hint = "Back  categories";
+    const char *hint = "返回  分类列表";
     if (c->page >= 0) {
         modset_t *m = &g_mods[c->page];
         build_page(f, m);
         head.title = m->name;
-        hint = mod_changes(m) ? "Back  apply & leave" : "Back  settings";
+        hint = mod_changes(m) ? "返回  应用并返回" : "返回  设置";
     } else switch (c->tab) {
     case TAB_HOME:
         build_home(f);
@@ -1016,7 +1016,7 @@ static int pills_key(console_t *c, const frame_t *f, int key) {
 }
 
 static int system_key(tg_ui *ui, console_t *c, int i) {
-    int a = tg_ui_dialog(ui, actions[i].question, actions[i].consequence, actions[i].ok, "Cancel", actions[i].danger);
+    int a = tg_ui_dialog(ui, actions[i].question, actions[i].consequence, actions[i].ok, "取消", actions[i].danger);
     if (a != 1) return a < 0;
     if (i == ACT_REBOOT) {
         if (tgc_power_request(0) == 0) c->action = i;
