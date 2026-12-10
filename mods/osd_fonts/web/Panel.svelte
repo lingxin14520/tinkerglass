@@ -4,11 +4,10 @@
 </script>
 
 <script lang="ts">
-  // osd_fonts: two parts, two sections. The flight controller's overlay: its typeface and its symbols,
-  // independently, and any font file turned into a text layer (.dpf). The goggles' own readouts: one
-  // typeface, and any font file turned into an atlas (.ofa). The goggles cannot rasterise a font:
-  // both files hold the finished pixels.
+  // osd_fonts: full Chinese localization + reliable iOS button-triggered file upload with inline & toast feedback.
   import { app } from "#web/app.svelte.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
+  import { toasts } from "#web/toast.svelte.ts";
   import type { Manifest } from "#core/mod/manifest.ts";
   import { dataPath } from "#core/goggles.ts";
   import { drawRow, fontToTextLayer, loadFontFace, readSheets } from "./dpf.ts";
@@ -28,16 +27,16 @@
   let icon = $state("auto");
   let gfont = $state("dji");
   let working = $state("");
-  let note = $state({ part: "", text: "" });
+  let note = $state({ part: "", text: "", err: false });
   let canvas: HTMLCanvasElement | undefined = $state();
   let gcanvas: HTMLCanvasElement | undefined = $state();
+  let overlayInput: HTMLInputElement | undefined = $state();
+  let gogglesInput: HTMLInputElement | undefined = $state();
   let previewError = $state("");
   let gpreviewNote = $state("");
 
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-  // what the overlay will look like: the chosen text layer, read from the goggles and drawn with
-  // the codes a Betaflight OSD sends (a text layer's cells are the ASCII slots only)
   const SAMPLE = "ALT 32M  LQ 99  0.0V 99%";
   const native = (name: string) => (name === "auto" ? "inav" : name);
   const layerPath = (name: string) => (name === "uploaded" ? dataPath(ID, DPF) : `${ASSETS}/text-${name}.dpf`);
@@ -45,12 +44,13 @@
   $effect(() => {
     const g = app.g;
     const name = native(font);
+    void app.configTick;
     if (!g || !canvas) return;
     let live = true;
     previewError = "";
     (async () => {
       const bytes = await g.readFile(layerPath(name));
-      if (!bytes?.length) throw new Error("no such layer on the goggles");
+      if (!bytes?.length) throw new Error(i18n.t("眼镜上尚未找到该字体层", "no such layer on the goggles"));
       const sheet = readSheets(bytes)[0];
       if (!live) return;
       drawRow(canvas!, sheet, [...SAMPLE].map((ch) => ch.charCodeAt(0)));
@@ -58,7 +58,6 @@
     return () => { live = false; };
   });
 
-  // the goggles' readouts: the chosen atlas, read back from the goggles and drawn with the 32 px face
   const GSAMPLE = "15.2V 99% 12:34 RC 9 Mbps";
   $effect(() => {
     const g = app.g;
@@ -69,14 +68,14 @@
     gpreviewNote = "";
     if (name === "dji") {
       gcanvas.width = gcanvas.height = 0;
-      gpreviewNote = "DJI's own typeface: nothing is served.";
+      gpreviewNote = i18n.t("当前使用大疆原厂状态字体。", "DJI's own typeface: nothing is served.");
       return;
     }
     (async () => {
       const bytes = await g.readFile(name === "uploaded" ? dataPath(ID, OFA) : `${ASSETS}/goggles-${name}.ofa`);
-      if (!bytes?.length) throw new Error(name === "uploaded" ? "nothing uploaded yet" : "not on the goggles");
+      if (!bytes?.length) throw new Error(name === "uploaded" ? i18n.t("尚未上传自定义字体", "nothing uploaded yet") : i18n.t("眼镜上未找到字体包", "not on the goggles"));
       if (live) drawSample(gcanvas!, bytes, 2, GSAMPLE);
-    })().catch((e) => { if (live) { gcanvas!.width = gcanvas!.height = 0; gpreviewNote = `no preview: ${errText(e)}`; } });
+    })().catch((e) => { if (live) { gcanvas!.width = gcanvas!.height = 0; gpreviewNote = `${i18n.t("暂无预览：", "no preview: ")}${errText(e)}`; } });
     return () => { live = false; };
   });
 
@@ -98,45 +97,64 @@
     if (key === "font") font = value; else if (key === "icons") icon = value; else gfont = value;
   }
 
-  /** The overlay's typeface: a font file becomes a text layer; the change is live. */
   async function convertOverlay(file: File) {
+    toasts.show(i18n.t(`正在转换字体 ${file.name}…`, `Converting ${file.name}…`), "info");
     const layer = fontToTextLayer(await loadFontFace(file));
     await app.setData(ID, DPF, layer);
-    if (app.error) return;
+    if (app.error) throw new Error(app.error);
     await set("font", "uploaded");
-    note = { part: "overlay", text: `${file.name}: ${(layer.length / 1024).toFixed(0)} KB written to the goggles.` };
+    const msg = i18n.t(
+      `${file.name} 已转换并写入眼镜（${(layer.length / 1024).toFixed(0)} KB），已切换为「已上传自定义字体」。`,
+      `${file.name}: ${(layer.length / 1024).toFixed(0)} KB written to the goggles.`,
+    );
+    note = { part: "overlay", text: msg, err: false };
+    toasts.show(msg, "success");
   }
 
-  /** The readouts' typeface: a font file is converted, an .ofa is sent as it is. The mod reads the
-   *  atlas when the UI starts: choosing `uploaded` reloads the UI, and so does a new file when it
-   *  is already chosen. */
   async function convertGoggles(file: File) {
+    toasts.show(i18n.t(`正在转换眼镜状态字体 ${file.name}…`, `Converting ${file.name}…`), "info");
     let atlas: Uint8Array;
     if (/\.ofa$/i.test(file.name)) {
       atlas = new Uint8Array(await file.arrayBuffer());
-      if (!ofaGlyphs(atlas)) throw new Error(`${file.name} is not an .ofa atlas`);
+      if (!ofaGlyphs(atlas)) throw new Error(i18n.t(`${file.name} 不是有效的 .ofa 字体图集`, `${file.name} is not an .ofa atlas`));
     } else {
       atlas = buildOfa(fontToFaces(await loadFontFace(file)));
     }
-    if (atlas.length > maxKb * 1024) throw new Error(`the atlas is ${(atlas.length / 1024).toFixed(0)} KB, more than ${maxKb} KB`);
+    if (atlas.length > maxKb * 1024) {
+      throw new Error(i18n.t(`转换后的字体包 ${(atlas.length / 1024).toFixed(0)} KB 超过上限 ${maxKb} KB`, `the atlas is ${(atlas.length / 1024).toFixed(0)} KB, more than ${maxKb} KB`));
+    }
     await app.setData(ID, OFA, atlas);
-    if (app.error) return;
+    if (app.error) throw new Error(app.error);
     if (gfont !== "uploaded") await set("goggles_font", "uploaded");
     else if (app.status?.session.running) await app.restart();
-    if (app.error) return;
-    note = { part: "goggles", text: `${file.name}: ${ofaGlyphs(atlas)![0]} glyphs, ${(atlas.length / 1024).toFixed(0)} KB on the goggles.` };
+    if (app.error) throw new Error(app.error);
+    const msg = i18n.t(
+      `${file.name} 已写入眼镜（${ofaGlyphs(atlas)![0]} 字形，${(atlas.length / 1024).toFixed(0)} KB）。`,
+      `${file.name}: ${ofaGlyphs(atlas)![0]} glyphs, ${(atlas.length / 1024).toFixed(0)} KB on the goggles.`,
+    );
+    note = { part: "goggles", text: msg, err: false };
+    toasts.show(msg, "success");
   }
 
   async function picked(el: HTMLInputElement, part: "overlay" | "goggles") {
     const f = el.files?.[0];
     el.value = "";
-    if (!f || !app.g) return;
+    if (!f) return;
+    if (!app.g) {
+      const msg = i18n.t("请先通过 USB 连接飞行眼镜后再上传字体。", "Connect the goggles over USB before uploading.");
+      note = { part, text: msg, err: true };
+      toasts.show(msg, "error");
+      return;
+    }
     working = part;
-    note = { part: "", text: "" };
+    note = { part: "", text: "", err: false };
     try {
       await (part === "overlay" ? convertOverlay(f) : convertGoggles(f));
     } catch (e) {
-      app.error = errText(e);
+      const msg = errText(e);
+      note = { part, text: `${i18n.t("上传失败：", "Upload failed: ")}${msg}`, err: true };
+      app.error = msg;
+      toasts.show(note.text, "error");
     } finally {
       working = "";
     }
@@ -144,68 +162,81 @@
 </script>
 
 <div class="stack fields">
-  <h4>Flight controller overlay</h4>
+  <h4>{i18n.t("飞控 OSD 叠加层（Betaflight / INAV）", "Flight controller overlay")}</h4>
   <div class="field">
-    <span class="small">Preview</span>
-    <canvas bind:this={canvas} class="preview" aria-label="Preview of the overlay typeface"></canvas>
-    {#if previewError}<span class="small muted">no preview: {previewError}</span>{/if}
+    <span class="small">{i18n.t("实时效果预览", "Preview")}</span>
+    <canvas bind:this={canvas} class="preview" aria-label={i18n.t("飞控 OSD 字体预览", "Preview of the overlay typeface")}></canvas>
+    {#if previewError}<span class="small muted">{i18n.t("暂无预览：", "no preview: ")}{previewError}</span>{/if}
   </div>
   <div class="field">
-    <label class="small">Typeface
+    <label class="small">{i18n.t("飞控 OSD 字体", "Typeface")}
       <select value={font} onchange={(e) => set("font", e.currentTarget.value)} disabled={!!app.busy}>
-        {#each fonts as o (o)}<option value={o}>{o}</option>{/each}
+        {#each fonts as o (o)}<option value={o}>{i18n.cfgOption(o)}</option>{/each}
       </select></label>
-    <span class="small muted">{manifest.config?.font?.help}</span>
+    {#if manifest.config?.font?.help}<span class="small muted">{i18n.cfgHelp(manifest.config.font.help)}</span>{/if}
   </div>
   <div class="field">
-    <label class="small">Symbols
+    <label class="small">{i18n.t("飞控 OSD 图标样式", "Symbols")}
       <select value={icon} onchange={(e) => set("icons", e.currentTarget.value)} disabled={!!app.busy}>
-        {#each icons as o (o)}<option value={o}>{o}</option>{/each}
+        {#each icons as o (o)}<option value={o}>{i18n.cfgOption(o)}</option>{/each}
       </select></label>
-    <span class="small muted">{manifest.config?.icons?.help}</span>
+    {#if manifest.config?.icons?.help}<span class="small muted">{i18n.cfgHelp(manifest.config.icons.help)}</span>{/if}
   </div>
   <div class="field">
-    <label class="small">Your own typeface (.ttf, .otf)
-      <input type="file" accept=".ttf,.otf,font/ttf,font/otf" onchange={(e) => picked(e.currentTarget, "overlay")} disabled={!!working || !!app.busy} /></label>
+    <span class="small label-txt">{i18n.t("上传自定义字体（.ttf / .otf）", "Your own typeface (.ttf, .otf)")}</span>
+    <input bind:this={overlayInput} class="hidden-file" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf" onchange={(e) => picked(e.currentTarget, "overlay")} />
+    <div class="row">
+      <button type="button" class="btn" onclick={() => overlayInput?.click()} disabled={!!working || !!app.busy}>
+        {working === "overlay" ? i18n.t("正在转换并写入…", "Converting…") : i18n.t("选择字体文件并上传", "Choose font file & upload")}
+      </button>
+    </div>
     <span class="small muted">
-      Converted here into the goggles' own atlas format and chosen as <code>uploaded</code>; the
-      symbols keep coming from the setting above. A wide font is shrunk until the widest glyph fits
-      its cell.
+      {i18n.t(
+        "在本地自动转换为眼镜专用字体图集并切换为「已上传自定义字体」，图标仍按上方设置保留。",
+        "Converted here into the goggles' own atlas format and chosen as uploaded; symbols keep coming from the setting above.",
+      )}
     </span>
-    {#if working === "overlay"}<span class="small">Converting…</span>{/if}
-    {#if note.part === "overlay"}<span class="small muted">{note.text}</span>{/if}
+    {#if note.part === "overlay"}<span class="small" class:err-txt={note.err} class:ok-txt={!note.err}>{note.text}</span>{/if}
   </div>
 
-  <h4>Goggles' own readouts</h4>
+  <h4>{i18n.t("眼镜自带状态读数（电压 / 电量 / 码率）", "Goggles' own readouts")}</h4>
   <div class="field">
-    <span class="small">Preview</span>
-    <canvas bind:this={gcanvas} class="preview" aria-label="Preview of the goggles' OSD typeface"></canvas>
+    <span class="small">{i18n.t("状态字体预览", "Preview")}</span>
+    <canvas bind:this={gcanvas} class="preview" aria-label={i18n.t("眼镜状态字体预览", "Preview of the goggles' OSD typeface")}></canvas>
     {#if gpreviewNote}<span class="small muted">{gpreviewNote}</span>{/if}
   </div>
   <div class="field">
-    <label class="small">Typeface
+    <label class="small">{i18n.t("眼镜状态字体", "Typeface")}
       <select value={gfont} onchange={(e) => set("goggles_font", e.currentTarget.value)} disabled={!!app.busy}>
-        {#each gfonts as o (o)}<option value={o}>{o}</option>{/each}
+        {#each gfonts as o (o)}<option value={o}>{i18n.cfgOption(o)}</option>{/each}
       </select></label>
-    <span class="small muted">{manifest.config?.goggles_font?.help}</span>
+    {#if manifest.config?.goggles_font?.help}<span class="small muted">{i18n.cfgHelp(manifest.config.goggles_font.help)}</span>{/if}
   </div>
   <div class="field">
-    <label class="small">Your own typeface (.ttf, .otf or .ofa)
-      <input type="file" accept=".ttf,.otf,.ofa,font/ttf,font/otf,application/octet-stream" onchange={(e) => picked(e.currentTarget, "goggles")} disabled={!!working || !!app.busy} /></label>
+    <span class="small label-txt">{i18n.t("上传眼镜状态字体（.ttf / .otf / .ofa）", "Your own typeface (.ttf, .otf or .ofa)")}</span>
+    <input bind:this={gogglesInput} class="hidden-file" type="file" accept=".ttf,.otf,.ofa,.woff,.woff2,font/ttf,font/otf,application/octet-stream" onchange={(e) => picked(e.currentTarget, "goggles")} />
+    <div class="row">
+      <button type="button" class="btn" onclick={() => gogglesInput?.click()} disabled={!!working || !!app.busy}>
+        {working === "goggles" ? i18n.t("正在转换并写入…", "Converting…") : i18n.t("选择状态字体并上传", "Choose font / .ofa & upload")}
+      </button>
+    </div>
     <span class="small muted">
-      A font file is converted here into an atlas for the four OSD sizes and chosen as
-      <code>uploaded</code>; the goggles' UI reloads to pick it up. Only the letters change: the
-      spacing stays DJI's, and so do the OSD's icons.
+      {i18n.t(
+        "自动生成眼镜四档字号图集并写入，写入后眼镜界面会自动重载以生效（仅替换数字与字母，保留原厂图标）。",
+        "Converted into an atlas for the four OSD sizes and chosen as uploaded; the goggles' UI reloads to pick it up.",
+      )}
     </span>
-    {#if working === "goggles"}<span class="small">Converting…</span>{/if}
-    {#if note.part === "goggles"}<span class="small muted">{note.text}</span>{/if}
+    {#if note.part === "goggles"}<span class="small" class:err-txt={note.err} class:ok-txt={!note.err}>{note.text}</span>{/if}
   </div>
 </div>
 
 <style>
   .preview { max-width: 100%; border-radius: var(--r-sm); border: 1px solid var(--line); }
   .fields { gap: 14px; }
-  .field { display: grid; gap: 4px; max-width: 460px; }
-  h4 { margin: 4px 0 0; font-size: 0.95em; }
-  label.small { display: grid; gap: 5px; font-weight: 560; }
+  .field { display: grid; gap: 6px; max-width: 500px; }
+  h4 { margin: 6px 0 0; font-size: 0.96em; }
+  label.small, .label-txt { display: grid; gap: 5px; font-weight: 600; }
+  .hidden-file { display: none; }
+  .ok-txt { color: var(--ok); font-weight: 560; }
+  .err-txt { color: var(--bad); font-weight: 560; }
 </style>

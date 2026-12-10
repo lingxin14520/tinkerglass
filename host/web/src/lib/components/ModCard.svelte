@@ -121,7 +121,7 @@
   </header>
 
   {#if manifest?.links?.companions?.length}
-    <p class="small">Works with: {#each manifest.links.companions as c, i (c.url)}{i ? ", " : ""}<a href={c.url}>{c.label}</a>{/each}</p>
+    <p class="small">{i18n.t("配套工具：", "Works with: ")}{#each manifest.links.companions as c, i (c.url)}{i ? "、" : ""}<a href={c.url} target="_blank" rel="noopener noreferrer">{c.label}</a>{/each}</p>
   {/if}
 
   {#if panel && manifest}
@@ -133,23 +133,23 @@
       {#each fields.filter(([, f]) => settingShown(manifest.config!, f, values)) as [key, f] (key)}
         <div class="field">
           {#if f.type === "bool"}
-            <label class="check"><input type="checkbox" id="{id}-{key}" checked={!!values[key]} onchange={(e) => edit(key, e.currentTarget.checked)} /> {f.label}</label>
+            <label class="check"><input type="checkbox" id="{id}-{key}" checked={!!values[key]} onchange={(e) => edit(key, e.currentTarget.checked)} /> {i18n.cfgLabel(f.label)}</label>
           {:else if f.type === "enum"}
-            <label class="small">{f.label}
+            <label class="small">{i18n.cfgLabel(f.label)}
               <select id="{id}-{key}" value={String(values[key] ?? f.default)} onchange={(e) => edit(key, e.currentTarget.value)}>
-                {#each f.options ?? [] as o (o)}<option>{o}</option>{/each}
+                {#each f.options ?? [] as o (o)}<option value={o}>{i18n.cfgOption(o)}</option>{/each}
               </select></label>
           {:else if f.type === "int"}
-            <label class="small">{f.label} <span class="muted">{values[key] ?? f.default}{f.unit ?? ""}</span>
+            <label class="small">{i18n.cfgLabel(f.label)} <span class="muted">{values[key] ?? f.default}{f.unit ?? ""}</span>
               <input id="{id}-{key}" type="range" min={f.min ?? 0} max={f.max ?? 100} step={f.step ?? 1}
                 value={Number(values[key] ?? f.default)} oninput={(e) => edit(key, Number(e.currentTarget.value), false)}
                 onchange={(e) => edit(key, Number(e.currentTarget.value))} /></label>
           {:else}
-            <label class="small">{f.label}
+            <label class="small">{i18n.cfgLabel(f.label)}
               <input id="{id}-{key}" type={f.secret ? "password" : "text"} value={String(values[key] ?? f.default)} oninput={(e) => edit(key, e.currentTarget.value, false)}
                 onchange={(e) => edit(key, e.currentTarget.value)} /></label>
           {/if}
-          {#if f.help}<span class="small muted">{f.help}</span>{/if}
+          {#if f.help}<span class="small muted">{i18n.cfgHelp(f.help)}</span>{/if}
         </div>
       {/each}
 

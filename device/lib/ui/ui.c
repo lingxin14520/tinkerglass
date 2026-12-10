@@ -474,26 +474,22 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                         if (ev.code == ABS_MT_POSITION_X) ui->touch_x = ev.value;
                         else if (ev.code == ABS_MT_POSITION_Y) ui->touch_y = ev.value;
                         else if (ev.code == ABS_MT_TRACKING_ID) {
+                            /* Only explicit trigger/button click confirms; ignore hover/drift */
                             if (ev.value >= 0 && !ui->touch_down) {
                                 ui->touch_down = 1;
-                                return TG_UI_OK;
+                                if (tgc_mono_ms() - ui->touch_nav_ms >= 350) {
+                                    ui->touch_nav_ms = tgc_mono_ms();
+                                    return TG_UI_OK;
+                                }
                             } else if (ev.value < 0) {
                                 ui->touch_down = 0;
                             }
                         }
                     } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-                        if (!ui->touch_has_anchor) {
-                            ui->touch_anchor_x = ui->touch_x;
-                            ui->touch_anchor_y = ui->touch_y;
-                            ui->touch_has_anchor = 1;
-                        } else if (tgc_mono_ms() - ui->touch_nav_ms >= 220) {
-                            int dx = ui->touch_x - ui->touch_anchor_x;
-                            int dy = ui->touch_y - ui->touch_anchor_y;
-                            if (dy <= -140) { ui->touch_anchor_y = ui->touch_y; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_UP; }
-                            if (dy >= 140)  { ui->touch_anchor_y = ui->touch_y; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_DOWN; }
-                            if (dx <= -200) { ui->touch_anchor_x = ui->touch_x; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_LEFT; }
-                            if (dx >= 200)  { ui->touch_anchor_x = ui->touch_x; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_RIGHT; }
-                        }
+                        /* Do not map raw AR laser hover movement to UP/DOWN/LEFT/RIGHT:
+                         * DJI's AR laser pointer drifts when holding the wand and would otherwise
+                         * trigger misaligned navigation or switch options without pressing OK.
+                         * Navigation uses wheel_keys / ext_key / omc_keys cleanly. */
                     }
                 } else {
                     /* wheel_keys / ext_key */

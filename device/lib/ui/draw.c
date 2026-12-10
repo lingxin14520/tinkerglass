@@ -186,8 +186,92 @@ int tg_ui_line_height(tg_ui *ui, int font) {
     return font >= 0 && font < TG_FONT_COUNT ? ui->font[font].line_h : 0;
 }
 
+static const char *zh_display(const char *s) {
+    if (!s || !*s) return s;
+    static const struct { const char *en, *zh; } dict[] = {
+        /* Mod names & app labels */
+        { "Background", "自定义背景" },
+        { "PC Display", "电脑投屏" },
+        { "Button sounds", "按键音效" },
+        { "OSD fonts", "OSD 字体" },
+        { "Network", "网络设置" },
+        { "Use the goggles as a PC monitor", "将飞行眼镜作为电脑显示器" },
+        /* Setting labels */
+        { "Volume", "音量" },
+        { "Overlay typeface", "飞控 OSD 字体" },
+        { "Overlay symbols", "飞控 OSD 图标" },
+        { "Goggles OSD typeface", "眼镜状态字体" },
+        { "Mode", "网络模式" },
+        { "5 GHz hotspot", "5 GHz 热点" },
+        { "5 GHz channel", "5 GHz 信道" },
+        { "2.4 GHz channel", "2.4 GHz 信道" },
+        { "Join band", "接入频段" },
+        /* Option values */
+        { "Aurora", "极光" },
+        { "Stars", "星空" },
+        { "Contours", "等高线" },
+        { "My picture", "我的图片" },
+        { "DJI picture", "大疆原厂图" },
+        { "Original", "大疆原厂音效" },
+        { "Soft click", "轻柔滴答" },
+        { "Chime", "清脆风铃" },
+        { "Bubble", "水滴气泡" },
+        { "Wood", "木鱼敲击" },
+        { "Tick", "极简轻点" },
+        { "Off", "关闭" },
+        { "auto", "自动" },
+        { "dji", "大疆原厂" },
+        { "inav", "INAV 高清" },
+        { "betaflight", "Betaflight" },
+        { "clarity", "清晰体" },
+        { "default", "标准体" },
+        { "bold", "加粗体" },
+        { "digital", "数码体" },
+        { "large", "大号体" },
+        { "vision", "视觉体" },
+        { "atkinson", "易读体" },
+        { "uploaded", "已上传字体" },
+        /* Logs & status & notes */
+        { "All logs", "全部日志" },
+        { "Warnings + errors", "警告与错误" },
+        { "All levels", "全部级别" },
+        { "Errors", "仅错误" },
+        { "All mods", "全部模组" },
+        { "Level", "日志级别" },
+        { "Mod", "模组筛选" },
+        { "Source", "日志来源" },
+        { "Idle", "待机中" },
+        { "connect over USB", "请通过 USB 连接电脑" },
+        { "Waiting for PC", "等待电脑连接" },
+        { "Connected", "已连接" },
+        { "Streaming", "正在投屏" },
+        { "Applied", "已应用" },
+        { "Not applied", "应用失败" },
+        { "Not started", "启动失败" },
+        { "Stopping…", "正在停止…" },
+        { "Starting…", "正在启动…" },
+        { "After applying", "应用后生效" },
+        { "Runs after applying", "将在应用后运行" },
+        { "Off at power-on, not stopped", "已关闭自启，但未停止" },
+        { "Not turned off", "关闭失败" },
+        { "Not stopped", "停止失败" },
+        { "Not rebooted", "重启失败" },
+        { "PC", "电脑" },
+        { "Phone", "手机" },
+        { "LIVE", "实时" },
+        { "OK", "确定" },
+        { "Cancel", "取消" },
+        { "Back", "返回" },
+    };
+    for (size_t i = 0; i < sizeof dict / sizeof dict[0]; i++) {
+        if (!strcmp(s, dict[i].en)) return dict[i].zh;
+    }
+    return s;
+}
+
 int tg_ui_text_width(tg_ui *ui, int font, const char *s) {
     if (font < 0 || font >= TG_FONT_COUNT || !s) return 0;
+    s = zh_display(s);
     int w = 0;
     glyph_t g;
     while (*s) if (glyph(&ui->font[font], utf8_next(&s), &g) == 0) w += g.adv;
@@ -196,6 +280,7 @@ int tg_ui_text_width(tg_ui *ui, int font, const char *s) {
 
 int tg_ui_text(tg_ui *ui, int font, int x, int y, const char *s, uint32_t argb) {
     if (font < 0 || font >= TG_FONT_COUNT || !s) return 0;
+    s = zh_display(s);
     const ui_font *f = &ui->font[font];
     int pen = x;
     glyph_t g;
@@ -221,6 +306,7 @@ int tg_ui_text(tg_ui *ui, int font, int x, int y, const char *s, uint32_t argb) 
 /* text cut to max_w with "…" */
 static int text_fit(tg_ui *ui, int font, int x, int y, const char *s, int max_w, uint32_t argb) {
     if (!s || !*s || max_w <= 0) return 0;
+    s = zh_display(s);
     int ellipsis = tg_ui_text_width(ui, font, "…"), w = 0;
     const char *p = s, *fit = s;
     while (*p) {

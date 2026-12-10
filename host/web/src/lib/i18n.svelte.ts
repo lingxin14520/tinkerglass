@@ -114,6 +114,72 @@ class I18nStore {
     return raw;
   }
 
+  cfgLabel(raw: string): string {
+    if (this.lang !== "zh") return raw;
+    const map: Record<string, string> = {
+      Background: "自定义背景",
+      "Button sounds": "按键音效",
+      Volume: "音量",
+      "Overlay typeface": "飞控 OSD 字体",
+      "Overlay symbols": "飞控 OSD 图标",
+      "Goggles OSD typeface": "眼镜状态字体",
+      Mode: "网络模式",
+      "5 GHz hotspot": "5 GHz 热点",
+      "5 GHz channel": "5 GHz 信道",
+      "2.4 GHz channel": "2.4 GHz 信道",
+      "Join band": "接入频段",
+    };
+    return map[raw] ?? raw;
+  }
+
+  cfgOption(raw: string): string {
+    if (this.lang !== "zh") return raw;
+    const map: Record<string, string> = {
+      auto: "自动（按飞控画布匹配）",
+      dji: "大疆原厂",
+      inav: "INAV 高清",
+      betaflight: "Betaflight 默认",
+      clarity: "Clarity 清晰体",
+      default: "标准体",
+      bold: "加粗体",
+      digital: "数码管体",
+      large: "大号体",
+      vision: "Vision 视觉体",
+      atkinson: "Atkinson 易读体",
+      uploaded: "已上传自定义字体",
+      Original: "大疆原厂音效",
+      "Soft click": "轻柔滴答",
+      Chime: "清脆风铃",
+      Bubble: "水滴气泡",
+      Wood: "木鱼敲击",
+      Tick: "极简轻点",
+      Off: "关闭按键音",
+      Aurora: "极光",
+      Stars: "星空",
+      Contours: "等高线",
+      "My picture": "我的图片",
+      "DJI picture": "大疆原厂图",
+    };
+    return map[raw] ?? raw;
+  }
+
+  cfgHelp(raw: string): string {
+    if (this.lang !== "zh") return raw;
+    const map: Record<string, string> = {
+      "Applies at once. Off silences the clicks only; warnings always sound.":
+        "修改后立即生效。「关闭按键音」仅静音操作提示音，低电量等告警音不受影响。",
+      "Loudness of the button sounds (100 % = as designed; Original at 100 % is exactly stock). Warnings keep the stock volume.":
+        "按键音效响度（100% 为默认设计音量，原厂音效 100% 即大疆出厂音量），告警音保持原厂音量。",
+      "auto = the canvas's own set (Betaflight's art on the BF canvas, INAV's on the INAV canvas).":
+        "自动 = 按飞控自动匹配对应字体（Betaflight 用 BF 字体，INAV 用 INAV 字体）。",
+      "auto = the canvas's own symbols; dji = DJI's own art with your typeface (nothing of it is stored).":
+        "自动 = 使用对应飞控图标；大疆原厂 = 保留大疆原厂图标，仅替换文字字体。",
+      "The goggles' own readouts (voltage, battery, timer, bitrate). dji = DJI's own typeface, nothing served. A change reloads the goggles' UI (about a second).":
+        "眼镜自带的电压、电量、计时、码率等状态字体。选「大疆原厂」则恢复原厂字体。修改后眼镜界面会自动重载约 1 秒。",
+    };
+    return map[raw] ?? raw;
+  }
+
   select(next: Lang, confirm = true) {
     this.lang = next;
     try {
