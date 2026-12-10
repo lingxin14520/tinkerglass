@@ -377,6 +377,25 @@ static const struct { const char *dev; int code; int key; } KEYMAP[] = {
     { TG_KEY_OK_DEV, TG_KEY_OK_CODE, TG_UI_OK },       { TG_KEY_BACK_DEV, TG_KEY_BACK_CODE, TG_UI_BACK },
 };
 
+static int open_input_by_name(const char *wanted) {
+    char sysp[96], name[64], devp[64];
+    for (int n = 0; n < 16; n++) {
+        snprintf(sysp, sizeof sysp, "/sys/class/input/event%d/device/name", n);
+        FILE *fp = fopen(sysp, "r");
+        if (!fp) continue;
+        name[0] = 0;
+        if (fgets(name, sizeof name, fp)) {
+            name[strcspn(name, "\r\n")] = 0;
+        }
+        fclose(fp);
+        if (strcmp(name, wanted) == 0) {
+            snprintf(devp, sizeof devp, "%s/event%d", TG_PATH_INPUT_DIR, n);
+            return open(devp, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        }
+    }
+    return -1;
+}
+
 static int keys_open(tg_ui *ui) {
     const char *devs[2] = { TG_KEY_BACK_DEV, TG_KEY_UP_DEV };
     for (int i = 0; i < 2; i++) {
@@ -388,11 +407,17 @@ static int keys_open(tg_ui *ui) {
          * enforcing the grab is refused and core.display keeps the keys from the hidden UI */
         if (ioctl(ui->key_fd[i], EVIOCGRAB, 1) < 0) ui_log(ui, 'I', "no grab on %s (%s): core.display filters the UI's keys", p, strerror(errno));
     }
+    /* Optional DJI RC Motion 3 inputs (ext_touch 1920x1080 AR cursor + wheel_keys + ext_key) */
+    const char *extras[3] = { "ext_touch", "wheel_keys", "ext_key" };
+    for (int i = 0; i < 3; i++) {
+        ui->extra_fd[i] = open_input_by_name(extras[i]);
+    }
     return 0;
 }
 
 static void keys_close(tg_ui *ui) {
     for (int i = 0; i < 2; i++) if (ui->key_fd[i] >= 0) { close(ui->key_fd[i]); ui->key_fd[i] = -1; }
+    for (int i = 0; i < 3; i++) if (ui->extra_fd[i] >= 0) { close(ui->extra_fd[i]); ui->extra_fd[i] = -1; }
 }
 
 int tg_ui_key(tg_ui *ui, int timeout_ms) {
@@ -403,26 +428,82 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
         int64_t now = tgc_mono_ms();
         if (ui->back_down_ms && now - ui->back_down_ms >= 1500) { ui->back_down_ms = 0; return TG_UI_EXIT; }
         if (end >= 0 && now >= end) return TG_UI_NONE;
-        struct pollfd pf[2] = { { ui->key_fd[0], POLLIN, 0 }, { ui->key_fd[1], POLLIN, 0 } };
+        struct pollfd pf[5];
+        int nfds = 0;
+        int map_idx[5];
+        for (int i = 0; i < 2; i++) {
+            pf[nfds] = (struct pollfd){ ui->key_fd[i], POLLIN, 0 };
+            map_idx[nfds++] = i;
+        }
+        for (int i = 0; i < 3; i++) {
+            if (ui->extra_fd[i] >= 0) {
+                pf[nfds] = (struct pollfd){ ui->extra_fd[i], POLLIN, 0 };
+                map_idx[nfds++] = 2 + i;
+            }
+        }
         int wait = end >= 0 && end - now < 100 ? (int)(end - now) : 100;
-        int r = poll(pf, 2, wait);
+        int r = poll(pf, (nfds_t)nfds, wait);
         if (r < 0 && errno != EINTR) return TG_UI_EXIT;
         if (r <= 0) continue;
-        for (int i = 0; i < 2; i++) {
-            if (pf[i].revents & (POLLERR | POLLHUP | POLLNVAL)) return TG_UI_EXIT;
-            if (!(pf[i].revents & POLLIN)) continue;
+        for (int p = 0; p < nfds; p++) {
+            int slot = map_idx[p];
+            if (pf[p].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                if (slot < 2) return TG_UI_EXIT;
+                close(ui->extra_fd[slot - 2]);
+                ui->extra_fd[slot - 2] = -1;
+                continue;
+            }
+            if (!(pf[p].revents & POLLIN)) continue;
             struct input_event ev;
-            while (read(ui->key_fd[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
-                if (ev.type != EV_KEY) continue;
+            while (read(pf[p].fd, &ev, sizeof ev) == (ssize_t)sizeof ev) {
                 if (tgc_mono_ms() - ui->opened_ms < 400) continue;   /* the press that opened us */
-                for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++) {
-                    if (strcmp(KEYMAP[k].dev, devs[i]) || KEYMAP[k].code != ev.code) continue;
-                    if (KEYMAP[k].key == TG_UI_BACK) {
-                        if (ev.value == 1) ui->back_down_ms = tgc_mono_ms();
-                        else if (ev.value == 0 && ui->back_down_ms) { ui->back_down_ms = 0; return TG_UI_BACK; }
-                    } else if (ev.value == 1 || (ev.value == 2 && KEYMAP[k].key != TG_UI_OK)) {
-                        return KEYMAP[k].key;
+                if (slot < 2) {
+                    if (ev.type != EV_KEY) continue;
+                    for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++) {
+                        if (strcmp(KEYMAP[k].dev, devs[slot]) || KEYMAP[k].code != ev.code) continue;
+                        if (KEYMAP[k].key == TG_UI_BACK) {
+                            if (ev.value == 1) ui->back_down_ms = tgc_mono_ms();
+                            else if (ev.value == 0 && ui->back_down_ms) { ui->back_down_ms = 0; return TG_UI_BACK; }
+                        } else if (ev.value == 1 || (ev.value == 2 && KEYMAP[k].key != TG_UI_OK)) {
+                            return KEYMAP[k].key;
+                        }
                     }
+                } else if (slot == 2) {
+                    /* ext_touch (DJI RC Motion 3 1920x1080 AR pointer + trigger) */
+                    if (ev.type == EV_ABS) {
+                        if (ev.code == ABS_MT_POSITION_X) ui->touch_x = ev.value;
+                        else if (ev.code == ABS_MT_POSITION_Y) ui->touch_y = ev.value;
+                        else if (ev.code == ABS_MT_TRACKING_ID) {
+                            if (ev.value >= 0 && !ui->touch_down) {
+                                ui->touch_down = 1;
+                                return TG_UI_OK;
+                            } else if (ev.value < 0) {
+                                ui->touch_down = 0;
+                            }
+                        }
+                    } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
+                        if (!ui->touch_has_anchor) {
+                            ui->touch_anchor_x = ui->touch_x;
+                            ui->touch_anchor_y = ui->touch_y;
+                            ui->touch_has_anchor = 1;
+                        } else if (tgc_mono_ms() - ui->touch_nav_ms >= 220) {
+                            int dx = ui->touch_x - ui->touch_anchor_x;
+                            int dy = ui->touch_y - ui->touch_anchor_y;
+                            if (dy <= -140) { ui->touch_anchor_y = ui->touch_y; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_UP; }
+                            if (dy >= 140)  { ui->touch_anchor_y = ui->touch_y; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_DOWN; }
+                            if (dx <= -200) { ui->touch_anchor_x = ui->touch_x; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_LEFT; }
+                            if (dx >= 200)  { ui->touch_anchor_x = ui->touch_x; ui->touch_nav_ms = tgc_mono_ms(); return TG_UI_RIGHT; }
+                        }
+                    }
+                } else {
+                    /* wheel_keys / ext_key */
+                    if (ev.type != EV_KEY || ev.value == 0) continue;
+                    if (ev.code == KEY_UP || ev.code == KEY_PAGEUP || ev.code == KEY_VOLUMEUP) return TG_UI_UP;
+                    if (ev.code == KEY_DOWN || ev.code == KEY_PAGEDOWN || ev.code == KEY_VOLUMEDOWN) return TG_UI_DOWN;
+                    if (ev.code == KEY_LEFT) return TG_UI_LEFT;
+                    if (ev.code == KEY_RIGHT) return TG_UI_RIGHT;
+                    if (ev.code == KEY_ENTER || ev.code == KEY_SPACE || ev.code == KEY_KPENTER) return TG_UI_OK;
+                    if (ev.code == KEY_ESC || ev.code == KEY_BACKSPACE || ev.code == KEY_BACK) return TG_UI_BACK;
                 }
             }
         }
@@ -483,6 +564,7 @@ static tg_ui *open_common(const char *app, int popup) {
     if (!ui) return NULL;
     snprintf(ui->app, sizeof ui->app, "%s", app ? app : "ui");
     ui->lease_fd = ui->key_fd[0] = ui->key_fd[1] = ui->popup_fd = ui->popup_lock = -1;
+    ui->extra_fd[0] = ui->extra_fd[1] = ui->extra_fd[2] = -1;
     pthread_mutex_init(&ui->mu, NULL);
     ui->opened_ms = tgc_mono_ms();
     signal(SIGTERM, on_stop);

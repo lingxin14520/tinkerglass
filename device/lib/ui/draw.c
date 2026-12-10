@@ -10,18 +10,18 @@
 
 #include "ui_internal.h"
 
-/* ---- palette (the app's dark theme) ------------------------------------ */
-#define C_BG_TOP     0xff0c1416u
-#define C_BG_BOTTOM  0xff050a0bu
-#define C_LINE       0x30ffffffu
-#define C_TEXT       0xffe8f1f1u
-#define C_MUTED      0xffa3b5b7u
-#define C_ACCENT     0xff5fd4c4u
-#define C_ACCENT_INK 0xff062320u
-#define C_MARK_END   0xff5ab4f0u   /* the mark's gradient runs from the accent to this */
-#define C_OFF        0xff3a4b4eu
-#define C_DANGER     0xffff6b6bu
-#define C_FAIL       0xffe5534bu   /* the pill of a note that reports a failure */
+/* ---- palette (iOS Clean White theme) ----------------------------------- */
+#define C_BG_TOP     0xfff2f2f7u
+#define C_BG_BOTTOM  0xffe8eaf0u
+#define C_LINE       0x1c000000u
+#define C_TEXT       0xff1c1c1eu
+#define C_MUTED      0xff636366u
+#define C_ACCENT     0xff007affu
+#define C_ACCENT_INK 0xffffffffu
+#define C_MARK_END   0xff34aadcu
+#define C_OFF        0xffd1d1d6u
+#define C_DANGER     0xffff3b30u
+#define C_FAIL       0xffff3b30u
 
 /* ---- fonts ------------------------------------------------------------- */
 
@@ -285,10 +285,9 @@ static void brand_mark(tg_ui *ui, int x, int y, int size) {
 #define PANEL_X 400
 #define PANEL_W 1120
 
-/* popup card: opaque (only its rounded corners let the UI show); the edge is the accent
- * at 23 % over the card, mixed in advance */
-#define C_CARD       0xff0b1315u
-#define C_CARD_EDGE  0xff1e3f3du
+/* popup card: crisp iOS pure white card with soft hairline border */
+#define C_CARD       0xffffffffu
+#define C_CARD_EDGE  0xffd1d1d6u
 
 void tg_ui_message(tg_ui *ui, const char *title, const char *text) {
     if (ui->popup) {
@@ -312,19 +311,18 @@ void tg_ui_message(tg_ui *ui, const char *title, const char *text) {
 static int toggle(tg_ui *ui, int x_end, int y, int on) {
     int x = x_end - SWITCH_W;
     if (on) {
-        tg_ui_rect(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, C_ACCENT);
-        tg_ui_rect(ui, x + 48, y + 4, 40, 40, 20, C_ACCENT_INK);
+        tg_ui_rect(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 0xff34c759u);
+        tg_ui_rect(ui, x + 48, y + 4, 40, 40, 20, 0xffffffffu);
     } else {
         tg_ui_rect(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, C_OFF);
-        tg_ui_outline(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 3, C_MUTED);
-        tg_ui_rect(ui, x + 6, y + 6, 36, 36, 18, C_MUTED);
+        tg_ui_outline(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 2, 0xffc7c7ccu);
+        tg_ui_rect(ui, x + 5, y + 5, 38, 38, 19, 0xffffffffu);
     }
-    /* the words right-aligned on the wider one, so every row's switch and word line up */
-    int ww = tg_ui_text_width(ui, TG_FONT_STRONG, "OFF");
-    const char *w = on ? "ON" : "OFF";
+    int ww = tg_ui_text_width(ui, TG_FONT_STRONG, "关");
+    const char *w = on ? "开" : "关";
     int lh = tg_ui_line_height(ui, TG_FONT_STRONG);
     tg_ui_text(ui, TG_FONT_STRONG, x - 20 - tg_ui_text_width(ui, TG_FONT_STRONG, w), y + (SWITCH_H - lh) / 2 + 2, w,
-               on ? C_ACCENT : C_MUTED);
+               on ? 0xff1f8a3cu : C_MUTED);
     return SWITCH_W + 20 + ww;
 }
 
@@ -372,13 +370,13 @@ static void dot(tg_ui *ui, int x, int y, uint32_t c) { tg_ui_rect(ui, x, y, 20, 
 #define P_STRIP_GAP 14
 #define P_BAR 84
 
-#define C_RAIL        0xff091113u
-#define C_RAIL_ROW    0xff101d20u
-#define C_PANE_TILE   0xff122226u
-#define C_PANE_SEL    0xff1a2f33u
-#define C_PANE_CHIP   0xff1c2d30u
-#define C_ACCENT_DEEP 0xff123a35u
-#define C_SCRIM       0xc0000000u
+#define C_RAIL        0xfff2f2f7u
+#define C_RAIL_ROW    0xffffffffu
+#define C_PANE_TILE   0xfff7f7fau
+#define C_PANE_SEL    0xffe8f2ffu
+#define C_PANE_CHIP   0xffeef0f5u
+#define C_ACCENT_DEEP 0xffe5f1ffu
+#define C_SCRIM       0x55000000u
 
 typedef struct { int x, y, w, h; } pb;
 
@@ -435,7 +433,7 @@ static void draw_live(tg_ui *ui, const tg_ui_screen *s, pb r) {
     if (n <= 0) return;
     int y = r.y + r.h - 22 - n * 42 - 26;
     tg_ui_rect(ui, r.x + 22, y - 26, r.w - 44, 1, 0, C_LINE);
-    tg_ui_text(ui, TG_FONT_SMALL, r.x + 22, y - 60, "LIVE", C_ACCENT);
+    tg_ui_text(ui, TG_FONT_SMALL, r.x + 22, y - 60, "实时", C_ACCENT);
     for (int i = 0; i < n; i++) {
         const tg_ui_line *l = &s->live[i];
         int ly = y + i * 42;

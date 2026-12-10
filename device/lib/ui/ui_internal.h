@@ -28,9 +28,11 @@ struct tg_ui {
     char app[32];
     uint32_t *px;                    /* canvas */
     ui_font font[TG_FONT_COUNT];
-    /* buttons */
+    /* buttons + RC Motion 3 (ext_touch / wheel_keys / ext_key) */
     int key_fd[2];
-    int64_t opened_ms, back_down_ms;
+    int extra_fd[3];                 /* 0: ext_touch, 1: wheel_keys, 2: ext_key */
+    int touch_x, touch_y, touch_anchor_x, touch_anchor_y, touch_has_anchor, touch_down;
+    int64_t opened_ms, back_down_ms, touch_nav_ms;
     /* GUI-hide lease */
     int lease_fd;
     /* popup mode: shared frame file and its lock (core.display shows it) */

@@ -505,7 +505,7 @@ static void build_home(frame_t *f) {
         add(f, (tg_ui_item){ .label = strf("%d more mod%s", more, more == 1 ? "" : "s"), .kind = TG_ITEM_NOTE });
     }
     if (!g_nhome)
-        add(f, (tg_ui_item){ .label = "No mod reports a status", .kind = TG_ITEM_NOTE });
+        add(f, (tg_ui_item){ .label = "暂无模组状态", .kind = TG_ITEM_NOTE });
 
     home_conns();
     int devices = 0, watching = 0;
@@ -529,7 +529,7 @@ static void build_home(frame_t *f) {
     }
     add(f, (tg_ui_item){ .label = "RECENT ERRORS", .kind = TG_ITEM_HEADER });
     if (!g_nerr)
-        add(f, (tg_ui_item){ .label = "No errors in the log", .kind = TG_ITEM_NOTE });
+        add(f, (tg_ui_item){ .label = "运行正常，无错误日志", .kind = TG_ITEM_NOTE });
     f->first_line = f->n;
     for (int i = 0; i < g_nerr; i++) {
         const log_line *l = &g_errors[i];
@@ -539,7 +539,7 @@ static void build_home(frame_t *f) {
 }
 
 static void build_apps(frame_t *f) {
-    if (!g_napps) add(f, (tg_ui_item){ .label = "No apps", .kind = TG_ITEM_NOTE });
+    if (!g_napps) add(f, (tg_ui_item){ .label = "暂无应用", .kind = TG_ITEM_NOTE });
     for (int i = 0; i < g_napps; i++) {
         app_t *a = &g_apps[i];
         if (a->kind == APP_TOGGLE) {
@@ -554,7 +554,7 @@ static void build_apps(frame_t *f) {
 }
 
 static void build_mods(frame_t *f) {
-    if (!g_nmods) add(f, (tg_ui_item){ .label = "No settings", .kind = TG_ITEM_NOTE });
+    if (!g_nmods) add(f, (tg_ui_item){ .label = "暂无设置项", .kind = TG_ITEM_NOTE });
     for (int i = 0; i < g_nmods; i++) {
         modset_t *m = &g_mods[i];
         add(f, (tg_ui_item){ .label = m->name, .detail = mod_preview(m), .kind = TG_ITEM_SUBMENU });
@@ -580,7 +580,7 @@ static void build_page(frame_t *f, modset_t *m) {
     }
     if (staged) {
         int n = mod_changes(m);
-        add(f, (tg_ui_item){ .label = n ? "Apply changes" : "No unsaved changes", .value = n ? strf("%d", n) : NULL,
+        add(f, (tg_ui_item){ .label = n ? "应用修改" : "无未保存修改", .value = n ? strf("%d", n) : NULL,
                              .detail = change_preview(m), .kind = TG_ITEM_BAR });
     }
 }
@@ -721,7 +721,7 @@ static void build_logs(frame_t *f) {
     add(f, (tg_ui_item){ .label = LEVEL_NAMES[g_lvl], .kind = TG_ITEM_FILTER });
     if (g_src == 0) add(f, (tg_ui_item){ .label = *g_filter ? g_filter : "All mods", .kind = TG_ITEM_FILTER });
     f->first_line = f->n;
-    if (!g_nlog) add(f, (tg_ui_item){ .label = "No lines", .kind = TG_ITEM_NOTE });
+    if (!g_nlog) add(f, (tg_ui_item){ .label = "暂无日志", .kind = TG_ITEM_NOTE });
     for (int i = 0; i < g_nlog; i++) {
         const log_line *l = &g_log[i];
         add(f, (tg_ui_item){ .kind = TG_ITEM_LOG, .label = *l->comp && !*g_filter ? strf("%s: %s", l->comp, l->msg) : l->msg,
@@ -730,12 +730,12 @@ static void build_logs(frame_t *f) {
 }
 
 static void build_tabs(tg_ui_tab *tabs) {
-    tabs[TAB_HOME] = (tg_ui_tab){ .label = "Home", .icon = TG_ICON_HOME };
-    tabs[TAB_APPS] = (tg_ui_tab){ .label = "Apps", .icon = TG_ICON_APPS, .value = g_napps ? strf("%d", g_napps) : NULL };
-    tabs[TAB_MODS] = (tg_ui_tab){ .label = "Settings", .icon = TG_ICON_SETTINGS, .value = g_nmods ? strf("%d", g_nmods) : NULL };
-    tabs[TAB_LOGS] = (tg_ui_tab){ .label = "Logs", .icon = TG_ICON_LOGS, .dot = g_error_total ? TG_UI_DOT_RED : 0,
+    tabs[TAB_HOME] = (tg_ui_tab){ .label = "主页", .icon = TG_ICON_HOME };
+    tabs[TAB_APPS] = (tg_ui_tab){ .label = "应用", .icon = TG_ICON_APPS, .value = g_napps ? strf("%d", g_napps) : NULL };
+    tabs[TAB_MODS] = (tg_ui_tab){ .label = "设置", .icon = TG_ICON_SETTINGS, .value = g_nmods ? strf("%d", g_nmods) : NULL };
+    tabs[TAB_LOGS] = (tg_ui_tab){ .label = "日志", .icon = TG_ICON_LOGS, .dot = g_error_total ? TG_UI_DOT_RED : 0,
                                   .value = g_error_total ? strf("%d", g_error_total) : NULL };
-    tabs[TAB_SYSTEM] = (tg_ui_tab){ .label = "System", .icon = TG_ICON_SYSTEM };
+    tabs[TAB_SYSTEM] = (tg_ui_tab){ .label = "系统", .icon = TG_ICON_SYSTEM };
 }
 
 #define MAX_AFTER 8
