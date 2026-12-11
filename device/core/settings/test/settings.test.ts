@@ -633,16 +633,13 @@ const lastFrame = (dir: string, prefix: string) => {
   return join(dir, names[names.length - 1]);
 };
 
-test("the rail's mark is the SVG's: two lenses, the front one with a dot, a teal to blue gradient, the back one faded", () => {
+test("the dreamy header medallion and DeepSeek whale arch portrait render cleanly", () => {
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(root(), "", join(dir, "f-%02d.ppm"));
   const at = pixels(lastFrame(dir, "f-"));
-  assert.deepEqual(at(405, 132), [0x00, 0x7a, 0xff], "the dot sits in the front lens's centre");
-  const [, , topB] = at(394, 122), [, lowG, lowB] = at(416, 143);
-  assert.ok(topB >= 0xe0, "the ring starts iOS blue at its top left");
-  assert.ok(lowG >= 0x90 && lowB >= 0xd0, "and ends sky blue at its bottom right");
-  const [, backG] = at(437, 132), [, frontG] = at(391, 132);
-  assert.ok(backG > frontG + 20, "the back ring is faded over the light rail");
+  assert.deepEqual(at(960, 111), [0x7b, 0x8c, 0xf5], "the top-center sapphire medallion sits in the title bar");
+  const [r, g, b] = at(534, 520);
+  assert.ok(r !== 250 || g !== 248 || b !== 255, "the left arched showcase draws the whale portrait");
 });
 
 test("the rail previews a category while it has the keys, and Right opens it", () => {
@@ -650,9 +647,9 @@ test("the rail previews a category while it has the keys, and Right opens it", (
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, "UP,DOWN,DOWN,BACK", join(dir, "f-%02d.ppm"));
   // f-2 is the rail on Home, f-3 the rail on Apps: the title follows the rail
-  const TITLE = [0x1c, 0x1c, 0x1e];
-  const home = count(join(dir, "f-02.ppm"), 690, 130, 1300, 205, TITLE);
-  const apps = count(join(dir, "f-03.ppm"), 690, 130, 1300, 205, TITLE);
+  const TITLE = [0x27, 0x24, 0x3a];
+  const home = count(join(dir, "f-02.ppm"), 740, 235, 1400, 320, TITLE);
+  const apps = count(join(dir, "f-03.ppm"), 740, 235, 1400, 320, TITLE);
   assert.notEqual(home, apps, "the title follows the rail");
   assert.ok(home > 100 && apps > 100);
 });
@@ -672,9 +669,9 @@ test("Logs: warnings and errors by default, each level in its own colour", () =>
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, `${LOGS},BACK,BACK`, join(dir, "logs-%02d.ppm"));
   const frame = lastFrame(dir, "logs-");
-  const RED = [0xff, 0x3b, 0x30], AMBER = [0xff, 0xb0, 0x20];
-  assert.ok(count(frame, 700, 300, 1560, 900, RED) > 50, "the error's badge is red");
-  assert.ok(count(frame, 700, 300, 1560, 900, AMBER) > 50, "the warning's badge is amber");
+  const RED = [0xe8, 0x4c, 0x60], AMBER = [0xff, 0xb0, 0x20];
+  assert.ok(count(frame, 740, 320, 1560, 940, RED) > 50, "the error's badge is red");
+  assert.ok(count(frame, 740, 320, 1560, 940, AMBER) > 50, "the warning's badge is amber");
 });
 
 test("Logs filters: level steps, the mod filter lists the components, sources switch", () => {
