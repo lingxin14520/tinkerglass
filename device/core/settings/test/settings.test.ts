@@ -633,13 +633,15 @@ const lastFrame = (dir: string, prefix: string) => {
   return join(dir, names[names.length - 1]);
 };
 
-test("the dreamy header medallion and DeepSeek whale arch portrait render cleanly", () => {
+test("the clean title bar and full-height DeepSeek arch portrait render cleanly", () => {
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(root(), "", join(dir, "f-%02d.ppm"));
   const at = pixels(lastFrame(dir, "f-"));
-  assert.deepEqual(at(960, 111), [0x7b, 0x8c, 0xf5], "the top-center sapphire medallion sits in the title bar");
+  assert.deepEqual(at(960, 111), [0xf2, 0xef, 0xfb], "the top title bar has no center medallion dot");
   const [r, g, b] = at(534, 520);
-  assert.ok(r !== 250 || g !== 248 || b !== 255, "the left arched showcase draws the whale portrait");
+  assert.ok(r !== 0xf3 || g !== 0xf0 || b !== 0xfb, "the left arched showcase draws the portrait");
+  const [br, bg, bb] = at(534, 900);
+  assert.ok(br !== 0xf3 || bg !== 0xf0 || bb !== 0xfb, "the portrait fills the full card without a bottom footer");
 });
 
 test("the rail previews a category while it has the keys, and Right opens it", () => {

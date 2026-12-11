@@ -760,35 +760,6 @@ static void draw_tab(tg_ui *ui, const tg_ui_tab *t, pb r, int active, int rail_f
     }
 }
 
-static void draw_live(tg_ui *ui, const tg_ui_screen *s, pb r) {
-    int n = s->nlive > 2 ? 2 : s->nlive;
-    if (n <= 0) {
-        const char *title = "DEEPSEEK · 大肥鱼";
-        const char *sub = "小小陪伴，刚刚好。";
-        int tw = tg_ui_text_width(ui, TG_FONT_SMALL, title);
-        int sw = tg_ui_text_width(ui, TG_FONT_SMALL, sub);
-        int cy = r.y + r.h - 92;
-        tg_ui_text(ui, TG_FONT_SMALL, r.x + (r.w - tw) / 2, cy, title, C_ACCENT);
-        tg_ui_text(ui, TG_FONT_SMALL, r.x + (r.w - sw) / 2, cy + 38, sub, C_MUTED);
-        return;
-    }
-    int y = r.y + r.h - 16 - n * 38;
-    tg_ui_rect(ui, r.x + 18, y - 34, r.w - 36, 1, 0, C_LINE);
-    const char *cap = "DEEPSEEK · 实时";
-    int cw = tg_ui_text_width(ui, TG_FONT_SMALL, cap);
-    tg_ui_text(ui, TG_FONT_SMALL, r.x + (r.w - cw) / 2, y - 70, cap, C_ACCENT);
-    for (int i = 0; i < n; i++) {
-        const tg_ui_line *l = &s->live[i];
-        int ly = y + i * 38;
-        if (l->dot) tg_ui_rect(ui, r.x + 18, ly + 11, 14, 14, 7, l->dot);
-        int vw = tg_ui_text_width(ui, TG_FONT_SMALL, l->value);
-        if (vw > r.w / 2) vw = r.w / 2;
-        int rx = r.x + r.w - 16;
-        text_fit(ui, TG_FONT_SMALL, r.x + 40, ly, l->label, rx - vw - 10 - (r.x + 40), C_MUTED);
-        text_fit(ui, TG_FONT_SMALL, rx - vw, ly, l->value, vw, C_TEXT);
-    }
-}
-
 static void draw_head(tg_ui *ui, const tg_ui_screen *s, int hy, int px, int pw) {
     int tend = px + pw;
     if (s->head.note && *s->head.note) {
@@ -1136,15 +1107,11 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     tg_ui_outline(ui, c.x, c.y, c.w, c.h, 36, 3, C_GOLD);
     tg_ui_outline(ui, c.x + 5, c.y + 5, c.w - 10, c.h - 10, 32, 1, C_LAV_EDGE);
 
-    /* Top title bar: "DEEPSEEK WHALE / 大肥鱼的秘密基地" + top-center sapphire gem */
+    /* Top title bar: clean "deepseek" brand + close icon */
     int tb_x = c.x + PAD, tb_y = c.y + 14, tb_w = c.w - 2 * PAD;
     tg_ui_rect(ui, tb_x, tb_y, tb_w, TITLE_H, 16, 0xfff2effbu);
     tg_ui_outline(ui, tb_x, tb_y, tb_w, TITLE_H, 16, 1, C_LAV_EDGE);
-    tg_ui_text(ui, TG_FONT_SMALL, tb_x + 22, tb_y + 9, "DEEPSEEK WHALE / 大肥鱼的秘密基地", C_MUTED);
-    draw_sparkle(ui, tb_x + tb_w / 2, tb_y + TITLE_H / 2, 14, C_GOLD);
-    tg_ui_rect(ui, tb_x + tb_w / 2 - 14, tb_y + TITLE_H / 2 - 14, 28, 28, 14, 0xff7b8cf5u);
-    tg_ui_outline(ui, tb_x + tb_w / 2 - 16, tb_y + TITLE_H / 2 - 16, 32, 32, 16, 2, C_GOLD);
-    draw_sparkle(ui, tb_x + tb_w - 86, tb_y + TITLE_H / 2, 7, C_GOLD);
+    tg_ui_text(ui, TG_FONT_STRONG, tb_x + 22, tb_y + 4, "deepseek", C_TEXT);
     tg_ui_text(ui, TG_FONT_STRONG, tb_x + tb_w - 42, tb_y + 3, "×", C_MUTED);
 
     /* Horizontal top icon tab bar (y = c.y + 78 .. c.y + 148; Tab 0 includes (400, 210) for pointer tests) */
@@ -1168,13 +1135,11 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     pb left = { tb_x, body_y, RAIL_W, body_h };
     pb right = { left.x + left.w + PANE_GAP, body_y, tb_x + tb_w - (left.x + left.w + PANE_GAP), body_h };
 
-    /* Left arched DeepSeek 大肥鱼 showcase card */
+    /* Left full-height arched DeepSeek portrait card */
     tg_ui_rect(ui, left.x, left.y, left.w, left.h, 28, C_RAIL);
     tg_ui_outline(ui, left.x, left.y, left.w, left.h, 28, 2, C_GOLD);
-    int foot_h = s->nlive > 0 ? (s->nlive > 2 ? 2 : s->nlive) * 38 + 82 : 104;
-    pb arch = { left.x + 12, left.y + 12, left.w - 24, left.h - foot_h - 16 };
+    pb arch = { left.x + 12, left.y + 12, left.w - 24, left.h - 24 };
     if (arch.h > 200) draw_whale_arch(ui, arch);
-    draw_live(ui, s, left);
 
     /* Right luminous pearl-white content card */
     tg_ui_rect(ui, right.x, right.y, right.w, right.h, 26, 0xffffffffu);
