@@ -27,9 +27,9 @@
     </article>
     <article class="card" id="app-manager">
       <h3>{i18n.t("ELF 应用管理器", "ELF App Manager")}</h3>
-      <strong>{i18n.t("暂停发布 · 等待实机验收", "Release paused pending device tests")}</strong>
-      <p>{i18n.t("应用路径和 ARM64 文件校验已修复。安装、启动和卸载仍待眼镜实机验收，因此正式包和安装列表暂未提供此模组。", "Application path and ARM64 file checks have been fixed. Installation, launch and removal still need goggles testing before this mod returns to the release and installer.")}</p>
-      <a href="https://github.com/lingxin14520/tinkerglass/releases/tag/g3-v0.4.1">{i18n.t("阅读停用说明", "Read the release notes")}</a>
+      <strong>{i18n.t("0.4.6 已开放安装 · Beta", "Available to install in 0.4.6 · Beta")}</strong>
+      <p>{i18n.t("已加入正式安装包与控制台模组列表。可在眼镜「更多 → 应用管理器」中通过五向摇杆或穿越摇杆 3 启动、退出与卸载原生 ARM64 ELF 应用，并内置「G3 硬件实时仪表盘」演示应用。", "Included in the release bundle and installer. Launch, exit and remove native ARM64 ELF apps from More → App Manager using the joystick or Motion Controller 3, including the built-in G3 hardware telemetry demo.")}</p>
+      <a href={resolve("/app")}>{i18n.t("前往控制台安装应用管理器", "Install App Manager from the app")}</a>
     </article>
   </div>
   <h2>{i18n.t("其他已发布模组", "Other released mods")}</h2>

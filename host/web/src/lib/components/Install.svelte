@@ -10,7 +10,9 @@
   import Icon, { type IconName } from "./Icon.svelte";
 
   const mods = $derived(
-    (app.bundle?.meta.mods ?? []).filter((m) => !isCore(m.manifest.id) && (app.devMode || m.manifest.id === "analog" || !isExperimental(m.manifest))),
+    (app.bundle?.meta.mods ?? []).filter(
+      (m) => !isCore(m.manifest.id) && (app.devMode || m.manifest.id === "analog" || m.manifest.id === "app_manager" || !isExperimental(m.manifest)),
+    ),
   );
   let chosen = $state<string[]>(app.selection());
   /** What the chosen mods require (the install adds it whatever its box says): id → the name of a mod that needs it */

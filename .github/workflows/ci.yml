@@ -65,16 +65,15 @@ jobs:
         run: ./tg dev build --experimental
       - name: Build the release bundle
         run: ./tg dev build
-      - name: Verify receiver payload and app manager quarantine
+      - name: Verify analog receiver and app manager payloads
         run: |
           python3 - <<'PY'
-          import glob,zipfile,json
+          import glob,zipfile
           packages=glob.glob("out/tinkerglass-*.zip")
           assert len(packages)==1
           with zipfile.ZipFile(packages[0]) as z:
-              assert not any("app_manager" in name for name in z.namelist())
-              for name in ["bin/analog_view", "bin/channels", "bin/quickbar", "assets/radio_hook.bin", "assets/tile.rgba"]:
-                  matches=[p for p in z.namelist() if p.endswith("mods/analog/"+name)]
+              for name in ["mods/analog/bin/analog_view", "mods/analog/bin/channels", "mods/analog/bin/quickbar", "mods/analog/assets/radio_hook.bin", "mods/analog/assets/tile.rgba", "mods/app_manager/bin/app_manager", "mods/app_manager/bin/demo_hud"]:
+                  matches=[p for p in z.namelist() if p.endswith(name)]
                   assert len(matches)==1, name
                   assert len(z.read(matches[0]))>0, name
           PY

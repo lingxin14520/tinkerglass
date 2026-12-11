@@ -118,7 +118,9 @@ export function modsForBuild<T extends { manifest: Manifest }>(
 ): T[] {
   const byId = new Map(mods.map((m) => [m.manifest.id, m.manifest]));
   const carried = new Set( mods.filter(({ manifest }) =>
-    (!isExperimental(manifest) || (manifest.id === "analog" && manifest.schema === 3 && manifest.maturity === "beta") || !!opts.experimental || !!opts.only?.includes(manifest.id)) &&
+    (!isExperimental(manifest) ||
+      ((manifest.id === "analog" || manifest.id === "app_manager") && manifest.schema === 3 && manifest.maturity === "beta") ||
+      !!opts.experimental || !!opts.only?.includes(manifest.id)) &&
     (!opts.only || isCore(manifest.id) || opts.only.includes(manifest.id))).map((m) => m.manifest.id));
   const add = (id: string) => {
     const m = byId.get(id);
