@@ -1,0 +1,42 @@
+name: HDZero offline research
+on:
+  push:
+    branches: [research/hdzero]
+    paths:
+      - 'research/hdzero/**'
+      - '.github/workflows/hdzero-research.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gilankpam/kepyur
+          ref: 43406cd0b550ceedfdcd2fff69f796376791c98a
+          path: upstream
+          persist-credentials: false
+      - name: Run upstream synthetic decoder checks
+        run: |
+          python3 research/hdzero/build_offline.py kepyur upstream "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks" -v
+      - name: Decode the static test card
+        run: |
+          set -o pipefail
+          python3 research/hdzero/build_offline.py kepyur upstream "$RUNNER_TEMP/probe" --frame-probe
+          "$RUNNER_TEMP/probe" generate | "$RUNNER_TEMP/probe" decode "$RUNNER_TEMP/card.rgbx"
+      - name: Present the decoded frame with the host UI
+        run: |
+          cc -std=gnu11 -O2 -DTG_HOST -Idevice/sdk -Idevice/lib/ui -Idevice/runtime/common \
+            research/hdzero/display_probe.c device/lib/ui/ui.c device/lib/ui/draw.c \
+            device/runtime/common/tgc.c -lm -lpthread -o "$RUNNER_TEMP/view"
+          mkdir -p "$RUNNER_TEMP/g3-root/data/tinkerglass/log"
+          export TG_ROOT="$RUNNER_TEMP/g3-root" TG_UI_FONTS="$PWD/device/lib/ui/font"
+          export TG_UI_KEYS=OK,BACK TG_UI_DUMP="$RUNNER_TEMP/canvas-%03d.ppm"
+          "$RUNNER_TEMP/view" "$RUNNER_TEMP/card.rgbx"
+          python3 research/hdzero/check_canvas.py "$RUNNER_TEMP/card.rgbx" "$RUNNER_TEMP/canvas-002.ppm"
