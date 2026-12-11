@@ -9,6 +9,12 @@
 
 ### Mods for the DJI Goggles 3, installed from the browser
 
+## 0.4.1 安全更新
+
+Windows 版请解压整个便携 ZIP，再运行目录内的 EXE。局域网投屏需使用新版桌面端与 Android 1.1 客户端。在桌面开启接收，将完整配对链接私下复制到手机应用。链接包含临时密钥，停止接收后作废。旧版浏览器发送页和未配对 JPEG 已停用。USB 抓取仍可用。
+
+连接和启动只读取设备现有 SELinux 状态。受保护设备可查看状态，不能启动要求开发设备策略的模组。软件不会修改内核内存。应用管理器不包含在 Tinkerglass 正式安装包中。恢复发布前仍需通过实机安装、更新、卸载和启动验证。
+
 [![Latest release](https://img.shields.io/github/v/release/tinkerglass-org/tinkerglass?color=0a7266&label=release)](https://github.com/tinkerglass-org/tinkerglass/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/tinkerglass-org/tinkerglass/ci.yml?branch=main&label=CI)](https://github.com/tinkerglass-org/tinkerglass/actions/workflows/ci.yml)
 [![Firmware](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftinkerglass-org%2Ftinkerglass%2Fmain%2Fcontract%2Ffirmware.json&query=%24.latest&color=0b64a0&label=Goggles%203%20firmware)](contract/firmware.json)

@@ -664,8 +664,8 @@ int cmd_session(int boot, int detach) {
     if (boot && selinux_boot_permissive() < 0) {
         /* counts as a failed start: a switch that cannot succeed fails on every boot, and the
          * ladder pauses boot start after that like after any other failed start */
-        tgc_log('W', "tgd", "boot: SELinux switch failed, stock UI");
-        set_last_boot("skipped: SELinux switch failed");
+        tgc_log('W', "tgd", "boot: SELinux policy does not permit startup, stock UI");
+        set_last_boot("skipped: SELinux policy does not permit startup");
         free(preload);
         close(lock);
         return 0;

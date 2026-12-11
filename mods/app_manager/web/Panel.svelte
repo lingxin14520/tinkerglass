@@ -15,7 +15,6 @@
   }
 
   const APPS_DIR = "/data/tinkerglass/apps";
-  const LOG_DIR = "/data/tinkerglass/log";
   const DEMO_BIN = "/vendor/tinkerglass/current/mods/app_manager/bin/demo_hud";
 
   let apps = $state<ElfApp[]>([]);
@@ -34,34 +33,47 @@
 
   const safeId = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 48);
 
+  type Device = NonNullable<typeof app.dev>;
+  const tool = "/vendor/tinkerglass/current/mods/app_manager/bin/app_manager";
+  const validId = (id: string) => /^[a-z0-9_-]{1,48}$/.test(id);
+  async function command(dev: Device, ...args: string[]) {
+    const r = await dev.sh([tool, ...args].map(shq).join(" "));
+    if (r.code !== 0) throw new Error(i18n.t("设备操作失败，请确认已安装新版实验模组。", "Device operation failed. Check the installed module version."));
+    return r.out.trim();
+  }
   async function refresh() {
-    if (!app.dev) return;
+    const dev = app.dev;
+    if (!dev) return;
     loading = true;
     try {
-      const r = await app.dev.sh(
-        `mkdir -p ${APPS_DIR}; for f in ${APPS_DIR}/*/app.json; do [ -f "$f" ] || continue; echo "===APP==="; cat "$f"; echo ""; done`,
-      );
-      const chunks = r.out.split("===APP===").map((s) => s.trim()).filter(Boolean);
-      const parsed: ElfApp[] = [];
-      for (const c of chunks) {
-        try {
-          const j = JSON.parse(c) as Partial<ElfApp>;
-          if (j.id) {
-            parsed.push({
-              id: String(j.id),
-              name: String(j.name || j.id),
-              version: String(j.version || "1.0"),
-              summary: String(j.summary || ""),
-              bin: String(j.bin || "bin"),
-            });
-          }
-        } catch { /* skip malformed */ }
+      const ids = (await command(dev,"list")).split(/\s+/).filter(validId);
+      const list: ElfApp[] = [];
+      for (const id of ids) {
+        const m = JSON.parse(await command(dev,"meta",id));
+        list.push({id,name:String(m.name || id),version:String(m.version || ""),summary:String(m.summary || ""),bin:"bin"});
       }
-      apps = parsed;
-    } catch (e) {
-      toasts.show(i18n.t(`读取应用列表失败：${e instanceof Error ? e.message : e}`, "Failed to read apps"), "error");
+      apps = list;
+    } catch (e) { toasts.show(String(e), "error"); } finally { loading = false; }
+  }
+  async function publish(dev: Device, meta: ElfApp, bytes: Uint8Array) {
+    if (!validId(meta.id)) throw new Error("Invalid application ID");
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (bytes.length < 64 || bytes.length > 32 * 1024 * 1024 || dv.getUint32(0) !== 0x7f454c46 ||
+        bytes[4] !== 2 || bytes[5] !== 1 || bytes[6] !== 1 || ![2,3].includes(dv.getUint16(16,true)) ||
+        dv.getUint16(18,true) !== 183 || dv.getUint16(52,true) !== 64 || !dv.getUint16(56,true)) {
+      throw new Error("需要有效的 ARM64 Linux ELF 可执行文件（最大 32 MiB）");
+    }
+    const json = new TextEncoder().encode(JSON.stringify(meta));
+    if (json.length >= 2048) throw new Error("应用描述过长");
+    const stage = ".stage-" + crypto.randomUUID().replaceAll("-","");
+    await command(dev,"stage",stage);
+    try {
+      await dev.push(`${APPS_DIR}/${stage}/bin`,bytes,0o600);
+      await dev.push(`${APPS_DIR}/${stage}/app.json`,json,0o600);
+      await command(dev,"publish",stage,meta.id);
     } finally {
-      loading = false;
+      // The initial install moves the staging directory away. Updates leave the old version there.
+      await command(dev,"discard",stage).catch(() => {});
     }
   }
 
@@ -95,13 +107,8 @@
     }
     busy = true;
     try {
+      if (pickedFile.size > 32 * 1024 * 1024) throw new Error("文件超过 32 MiB");
       const bytes = new Uint8Array(await pickedFile.arrayBuffer());
-      if (bytes.length < 4 || bytes[0] !== 0x7f || bytes[1] !== 0x45 || bytes[2] !== 0x4c || bytes[3] !== 0x46) {
-        throw new Error(i18n.t("所选文件不是有效的 ELF 可执行文件（缺少 0x7F ELF 文件头）", "Not a valid ELF binary"));
-      }
-      const dir = `${APPS_DIR}/${id}`;
-      await app.dev.sh(`mkdir -p ${shq(dir)}`);
-      await app.dev.push(`${dir}/bin`, bytes, 0o755);
       const meta: ElfApp = {
         id,
         name: appName.trim() || id,
@@ -109,8 +116,7 @@
         summary: appSummary.trim() || i18n.t("自定义原生 ARM64 ELF 应用", "Custom ARM64 ELF app"),
         bin: "bin",
       };
-      await app.dev.push(`${dir}/app.json`, new TextEncoder().encode(JSON.stringify(meta, null, 2) + "\n"), 0o644);
-      await app.dev.sh(`chmod 755 ${shq(`${dir}/bin`)}`);
+      await publish(app.dev, meta, bytes);
       toasts.show(i18n.t(`已安装/更新「${meta.name}」(v${meta.version})，可在眼镜「更多 → 应用管理器」中启动！`, `Installed ${meta.name}`), "success");
       pickedFile = null;
       if (fileInput) fileInput.value = "";
@@ -127,16 +133,7 @@
     if (!app.dev) return;
     busy = true;
     try {
-      const dir = `${APPS_DIR}/demo_hud`;
-      const meta = JSON.stringify({
-        id: "demo_hud",
-        name: "G3 硬件实时仪表盘（演示应用）",
-        version: "1.0.0",
-        summary: "实时查看电量、温度、内存、存储及摇杆按键测试",
-        bin: "bin",
-      }, null, 2) + "\n";
-      await app.dev.sh(`mkdir -p ${shq(dir)} && cp ${shq(DEMO_BIN)} ${shq(`${dir}/bin`)} && chmod 755 ${shq(`${dir}/bin`)}`);
-      await app.dev.push(`${dir}/app.json`, new TextEncoder().encode(meta), 0o644);
+      await publish(app.dev, {id:"demo_hud",name:"G3 硬件实时仪表盘",version:"1.0.0",summary:"演示应用",bin:"bin"},await app.dev.pull(DEMO_BIN));
       toasts.show(i18n.t("已安装演示应用「G3 硬件实时仪表盘」", "Installed demo_hud"), "success");
       await refresh();
     } catch (e) {
@@ -150,7 +147,8 @@
     if (!app.dev) return;
     busy = true;
     try {
-      await app.dev.sh(`rm -rf ${shq(`${APPS_DIR}/${a.id}`)}`);
+      if (!validId(a.id)) throw new Error("Invalid ID");
+      await command(app.dev,"remove",a.id);
       toasts.show(i18n.t(`已卸载「${a.name}」`, `Uninstalled ${a.name}`), "info");
       if (logFor === a.id) { logFor = null; logText = ""; }
       await refresh();
@@ -166,8 +164,8 @@
     logFor = a.id;
     logText = i18n.t("正在读取日志…", "Loading log…");
     try {
-      const r = await app.dev.sh(`tail -n 120 ${shq(`${LOG_DIR}/app-${a.id}.log`)} 2>/dev/null || true`);
-      logText = r.out.trim() || i18n.t("（暂无运行日志，请先在眼镜「更多 → 应用管理器」中运行该应用）", "(No log output yet)");
+      if (!validId(a.id)) throw new Error("Invalid ID");
+      logText = (await command(app.dev,"log",a.id)) || i18n.t("（暂无运行日志，请先在眼镜「更多 → 应用管理器」中运行该应用）", "(No log output yet)");
     } catch (e) {
       logText = String(e);
     }

@@ -58,133 +58,76 @@ static void json_str(const char *json, const char *key, char *out, size_t n)
     out[i] = 0;
 }
 
-static int copy_file(const char *src, const char *dst, mode_t mode)
-{
-    int in = open(src, O_RDONLY);
-    if (in < 0) return -1;
-    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, mode);
-    if (out < 0) { close(in); return -1; }
-    char buf[8192];
-    ssize_t r;
-    int ok = 1;
-    while ((r = read(in, buf, sizeof buf)) > 0) {
-        if (write(out, buf, (size_t)r) != r) { ok = 0; break; }
-    }
-    close(in);
-    close(out);
-    if (!ok) { unlink(dst); return -1; }
-    chmod(dst, mode);
-    return 0;
-}
+#include "app_store.h"
 
-/* Auto-seed the built-in real-device demo ELF app on first run */
-static void seed_demo_app(void)
-{
-    char dir[TGC_PATH_MAX], meta[TGC_PATH_MAX], bin[TGC_PATH_MAX], src[TGC_PATH_MAX];
-    tgc_path(dir, sizeof dir, APPS_DIR "/demo_hud");
-    tgc_join(meta, sizeof meta, dir, "app.json");
-    tgc_join(bin, sizeof bin, dir, "bin");
-    tgc_path(src, sizeof src, DEMO_SRC);
-    if (access(meta, F_OK) == 0 && access(bin, X_OK) == 0) return;
-    if (access(src, R_OK) != 0) return;
-    tgc_mkdirs(dir, 0755);
-    if (copy_file(src, bin, 0755) != 0) return;
-    const char *json =
-        "{\n"
-        "  \"id\": \"demo_hud\",\n"
-        "  \"name\": \"G3 硬件实时仪表盘（演示应用）\",\n"
-        "  \"version\": \"1.0.0\",\n"
-        "  \"summary\": \"实时查看电量、温度、内存、存储及摇杆按键测试\",\n"
-        "  \"bin\": \"bin\"\n"
-        "}\n";
-    tgc_write_str(meta, json);
+static int root_fd(void) {
+    char base[TGC_PATH_MAX]; tgc_path(base,sizeof base,"/data/tinkerglass");
+    int parent=open(base,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if(parent<0) return -1;
+    if(mkdirat(parent,"apps",0700)<0 && errno!=EEXIST){ close(parent);return -1; }
+    int root=appdir(parent,"apps");close(parent);return root;
 }
-
-static void scan_apps(void)
-{
-    g_napps = 0;
-    char root[TGC_PATH_MAX];
-    tgc_path(root, sizeof root, APPS_DIR);
-    tgc_mkdirs(root, 0755);
-    DIR *d = opendir(root);
-    if (!d) return;
+static void scan_apps(void) {
+    g_napps=0; int root=root_fd(); if(root<0)return;
+    DIR *d=fdopendir(root);if(!d){close(root);return;}
     struct dirent *de;
-    while ((de = readdir(d)) != NULL && g_napps < MAX_ELF_APPS) {
-        if (de->d_name[0] == '.') continue;
-        char appdir[TGC_PATH_MAX], meta[TGC_PATH_MAX], buf[2048];
-        tgc_join(appdir, sizeof appdir, root, de->d_name);
-        tgc_join(meta, sizeof meta, appdir, "app.json");
-        long n = tgc_read(meta, buf, sizeof buf - 1);
-        if (n <= 0) continue;
-        buf[n] = 0;
-        elf_app_t *a = &g_apps[g_napps];
-        memset(a, 0, sizeof *a);
-        snprintf(a->id, sizeof a->id, "%s", de->d_name);
-        json_str(buf, "name", a->name, sizeof a->name);
-        json_str(buf, "version", a->version, sizeof a->version);
-        json_str(buf, "summary", a->summary, sizeof a->summary);
-        char relbin[128];
-        json_str(buf, "bin", relbin, sizeof relbin);
-        if (!*relbin) snprintf(relbin, sizeof relbin, "bin");
-        if (!*a->name) snprintf(a->name, sizeof a->name, "%s", a->id);
-        if (!*a->version) snprintf(a->version, sizeof a->version, "1.0");
-        tgc_join(a->bin, sizeof a->bin, appdir, relbin);
-        if (access(a->bin, X_OK) != 0) chmod(a->bin, 0755);
-        if (access(a->bin, X_OK) == 0) g_napps++;
+    while((de=readdir(d)) && g_napps<MAX_ELF_APPS) {
+        if(!valid_id(de->d_name))continue;
+        int dir=appdir(root,de->d_name);if(dir<0)continue;
+        char buf[2048];int n=metadata(dir,buf,sizeof buf), bin=safe_file(dir,"bin",O_RDONLY);
+        int ok=n>0 && arm_elf(bin);if(bin>=0)close(bin);close(dir);if(!ok)continue;
+        elf_app_t *a=&g_apps[g_napps++];memset(a,0,sizeof *a);
+        memcpy(a->id,de->d_name,strlen(de->d_name)+1);
+        json_str(buf,"name",a->name,sizeof a->name);json_str(buf,"version",a->version,sizeof a->version);
+        json_str(buf,"summary",a->summary,sizeof a->summary);
+        if(!*a->name)strcpy(a->name,a->id);
     }
     closedir(d);
 }
-
-static void remove_app_dir(const char *id)
-{
-    char root[TGC_PATH_MAX], dir[TGC_PATH_MAX];
-    tgc_path(root, sizeof root, APPS_DIR);
-    tgc_join(dir, sizeof dir, root, id);
-    DIR *d = opendir(dir);
-    if (d) {
-        struct dirent *de;
-        while ((de = readdir(d)) != NULL) {
-            if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
-            char p[TGC_PATH_MAX];
-            tgc_join(p, sizeof p, dir, de->d_name);
-            unlink(p);
-        }
-        closedir(d);
-    }
-    rmdir(dir);
+static int remove_app_dir(const char *id) {
+    int root=root_fd();if(root<0)return -1;int rc=valid_id(id)?drop_dir(root,id):-1;close(root);return rc;
 }
-
-static int run_elf_app(const elf_app_t *a)
-{
-    char logdir[TGC_PATH_MAX], logpath[TGC_PATH_MAX], logname[96];
-    tgc_path(logdir, sizeof logdir, TG_PATH_LOG);
-    tgc_mkdirs(logdir, 0755);
-    snprintf(logname, sizeof logname, "app-%s.log", a->id);
-    tgc_join(logpath, sizeof logpath, logdir, logname);
-
-    tgc_log('I', "app_manager", "launch %s (%s)", a->id, a->bin);
-    pid_t pid = fork();
-    if (pid < 0) return -1;
-    if (pid == 0) {
-        int fd = open(logpath, O_WRONLY | O_CREAT | O_APPEND, 0644);
-        if (fd >= 0) {
-            dup2(fd, STDOUT_FILENO);
-            dup2(fd, STDERR_FILENO);
-            if (fd > 2) close(fd);
-        }
-        char *argv[] = { (char *)a->bin, NULL };
-        execv(a->bin, argv);
-        _exit(127);
-    }
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-    tgc_log('I', "app_manager", "exit %s status=%d", a->id, WIFEXITED(status) ? WEXITSTATUS(status) : -1);
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+static int log_fd(const char *id,int flags) {
+    char base[TGC_PATH_MAX],name[64];tgc_path(base,sizeof base,"/data/tinkerglass");
+    int parent=open(base,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);if(parent<0)return -1;
+    int dir=appdir(parent,"log");close(parent);if(dir<0)return -1;
+    snprintf(name,sizeof name,"app-%s.log",id);int fd=safe_file(dir,name,flags);close(dir);return fd;
 }
-
-int main(void)
+static int run_elf_app(const elf_app_t *a) {
+    if(!valid_id(a->id))return -1;
+    int root=root_fd();if(root<0)return -1;
+    int dir=appdir(root,a->id);close(root);if(dir<0)return -1;
+    int bin=safe_file(dir,"bin",O_RDONLY);close(dir);if(bin<0)return -1;
+    if(!arm_elf(bin)){close(bin);return -1;}
+    pid_t pid=fork();if(pid==0){
+        int fd=log_fd(a->id,O_WRONLY|O_CREAT|O_APPEND);
+        if(fd>=0){dup2(fd,1);dup2(fd,2);if(fd>2)close(fd);}
+        char path[48];snprintf(path,sizeof path,"/proc/self/fd/%d",bin);
+        char *args[]={(char*)a->id,NULL};execv(path,args);_exit(127);
+    }
+    close(bin);if(pid<0)return -1;
+    int status;pid_t w;do{w=waitpid(pid,&status,0);}while(w<0 && errno==EINTR);
+    return w==pid && WIFEXITED(status)?WEXITSTATUS(status):-1;
+}
+static int command(int argc,char **argv){
+    int root=root_fd();if(root<0)return 1;int rc=-1;
+    const char *op=argv[1],*id=argc>2?argv[2]:"";
+    if(!strcmp(op,"list") && argc==2){scan_apps();for(int i=0;i<g_napps;i++)puts(g_apps[i].id);rc=0;}
+    else if(argc==3 && valid_id(id)){
+        if(!strcmp(op,"remove"))rc=drop_dir(root,id);
+        if(!strcmp(op,"meta")){char buf[2048];int d=appdir(root,id);if(d>=0){if(metadata(d,buf,sizeof buf)>0){puts(buf);rc=0;}close(d);}}
+        if(!strcmp(op,"log")){int fd=log_fd(id,O_RDONLY);if(fd>=0){struct stat st;if(!fstat(fd,&st)&&lseek(fd,st.st_size>16384?st.st_size-16384:0,SEEK_SET)>=0){char buf[16384];ssize_t n=read(fd,buf,sizeof buf);if(n>=0 && fwrite(buf,1,n,stdout)==(size_t)n)rc=0;}close(fd);}else if(errno==ENOENT)rc=0;}
+    }
+    if(argc>=3 && stage_id(id)){
+        if(argc==3 && !strcmp(op,"stage"))rc=mkdirat(root,id,0700);
+        if(argc==3 && !strcmp(op,"discard"))rc=drop_dir(root,id);
+        if(argc==4 && !strcmp(op,"publish") && valid_id(argv[3]))rc=publish_dir(root,id,argv[3]);
+    }
+    close(root);if(rc)fprintf(stderr,"Application store operation failed\n");return rc?1:0;
+}
+int main(int argc,char **argv)
 {
-    seed_demo_app();
+    if(argc>1)return command(argc,argv);
     scan_apps();
 
     tg_ui *ui = tg_ui_open("app_manager");
@@ -238,9 +181,9 @@ int main(void)
             snprintf(q, sizeof q, "确定卸载「%s」？", g_apps[sel].name);
             int ans = tg_ui_dialog(ui, q, "将删除 /data/tinkerglass/apps 下的该应用文件，可随时从电脑端重新安装。", "卸载", "取消", 1);
             if (ans == 1) {
-                remove_app_dir(g_apps[sel].id);
+                note_fail = remove_app_dir(g_apps[sel].id) != 0;
                 scan_apps();
-                note = "已卸载应用";
+                note = note_fail ? "卸载失败，文件可能仍然存在" : "已卸载应用";
             }
         } else if (k == TG_UI_OK && g_napps > 0) {
             elf_app_t chosen = g_apps[sel];

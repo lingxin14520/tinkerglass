@@ -75,6 +75,7 @@ function stock() {
 /** Connected as tg and the app connect (permissive from then on). */
 async function goggles() {
   const dev = stock();
+  dev.selinux = "Permissive"; // authorized development fixture
   await connected(dev);
   return dev;
 }
@@ -94,6 +95,7 @@ test("fresh install: staged, committed, started, healthy; no config written (the
 
 test("a second uploader cannot replace the first uploader's staged files", async () => {
   const one = await goggles(), two = new FakeGoggles(one.root);
+  two.selinux = one.selinux;
   await connected(two);
   const firstPush = one.push.bind(one), opts = { firmware: fw, target: "vendor" as const, log: quiet };
   const plan = { mods: [], bootStart: false };
@@ -157,7 +159,7 @@ test("abandoned first upload names its own stage for cleanup without removing an
   assert.ok(existsSync(other));
 });
 
-test("SELinux: switched once, when the connection opens; no operation probes or switches it again", async () => {
+test("SELinux is observed at connection and no operation changes policy", async () => {
   const dev = await goggles();
   assert.equal(dev.firmware?.version, "01.00.1600");
   assert.equal(dev.selinux, "Permissive");
@@ -169,7 +171,7 @@ test("SELinux: switched once, when the connection opens; no operation probes or 
   assert.equal(res.ok, true, res.error);
   assert.equal((await startSession(dev, { log: quiet })).ok, true);
   assert.deepEqual(dev.runconModes, ["Permissive", "Permissive"], "runcon only while permissive (install, start)");
-  assert.equal(dev.commands.filter((c) => /busybox devmem/.test(c)).length, 1, "one switch, never back");
+  assert.equal(dev.commands.filter((c) => /busybox devmem/.test(c)).length, 0, "no kernel writes");
   assert.ok(!dev.commands.slice(n).some((c) => /getenforce|devmem/.test(c)), "operations assume permissive");
 });
 
@@ -545,7 +547,7 @@ test("SELinux stays enforcing (no known address): the connection opens, status w
   assert.equal(dev.permissive, false);
   assert.equal(dev.selinux, "Enforcing");
   assert.equal(await status(dev), null, "status works: nothing installed");
-  const why = /SELinux stays enforcing: firmware 01\.00\.1600 has no known selinux_state address; status, logs and the shell work, installing and starting the mods don't$/;
+  const why = /SELinux stays enforcing.*authorized development device/;
   await assert.rejects(install(dev, await bundle("0.1.0"), { mods: [], bootStart: false }, { firmware: fw, target: "ram", log: quiet }), why);
   await assert.rejects(startSession(dev, { log: quiet }), why);
   await assert.rejects(reloadSession(dev, { log: quiet }), why);

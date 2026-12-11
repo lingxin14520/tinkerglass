@@ -21,6 +21,7 @@ import { CODEC, CONFIGURE, CONTROL, EP_VERSION, RecordReader, decode, encode, ty
 export const W = 1920, H = 1080;
 
 export interface StreamOptions {
+  sourceCanvas?: HTMLCanvasElement;
   usb: USBDevice;           // the goggles (the web app's granted device)
   control?: ControlLink | null;  // the web app's control link, when it holds control 0
   fps: number;              // 60 / 100 (panel runs at 100 Hz)
@@ -173,7 +174,7 @@ export async function startStream(o: StreamOptions): Promise<StreamHandle> {
   // ---- capture (user picks screen/window) ----
   let media: MediaStream;
   try {
-    media = await navigator.mediaDevices.getDisplayMedia({
+    media = o.sourceCanvas ? o.sourceCanvas.captureStream(fps) : await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: fps, max: fps }, width: { ideal: W }, height: { ideal: H } } as MediaTrackConstraints,
       audio: false,
     });

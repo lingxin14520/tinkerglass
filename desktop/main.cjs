@@ -13,7 +13,8 @@ const { PhoneBridge } = require("./phone-relay.cjs");
 const { ViaBrowserController } = require("./via-browser.cjs");
 
 const appOrigin = "tg-desktop://local";
-const devUrl = process.argv.find((a) => a.startsWith("--url="))?.slice(6);
+const trust = require("./trust.cjs");
+const devUrl = trust.developerUrl(process.argv.find((a) => a.startsWith("--url="))?.slice(6), app.isPackaged);
 const buildRoot = path.join(__dirname, "..", "host", "web", "build");
 
 let mainWindow;
@@ -27,9 +28,7 @@ protocol.registerSchemesAsPrivileged([{
 }]);
 
 function isTrusted(url) {
-  if (typeof url !== "string") return false;
-  if (devUrl && url.startsWith(new URL(devUrl).origin)) return true;
-  return url === appOrigin || url.startsWith(`${appOrigin}/`);
+  return trust.isTrusted(url, devUrl);
 }
 
 function trustedFrame(frame) {
@@ -45,7 +44,8 @@ function setupProtocol() {
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
     if (!rel || rel.endsWith("/")) rel = path.join(rel, "index.html");
     const target = path.resolve(buildRoot, rel);
-    if (!target.startsWith(path.resolve(buildRoot))) {
+    const relative = path.relative(buildRoot, target);
+    if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
       return new Response("Forbidden", { status: 403 });
     }
     const finalPath = fs.existsSync(target) && fs.statSync(target).isFile()
@@ -81,7 +81,7 @@ function setupPermissions() {
       buttons: [...names, "取消"],
       cancelId: names.length,
       noLink: true,
-    }).then(({ response }) => callback(devices[response]?.deviceId), () => callback());
+    }).then(({ response }) => callback(trustedFrame(details.frame) ? devices[response]?.deviceId : undefined), () => callback());
   });
   ses.setDisplayMediaRequestHandler(async (request, callback) => {
     if (!trustedFrame(request.frame) || !request.userGesture || !request.videoRequested) return callback(null);
@@ -100,7 +100,7 @@ function setupPermissions() {
         cancelId: names.length,
         noLink: true,
       });
-      callback(sources[response] ? { video: sources[response] } : null);
+      callback(trustedFrame(request.frame) && sources[response] ? { video: sources[response] } : null);
     } catch {
       callback(null);
     }
@@ -172,17 +172,7 @@ function setupBridge() {
   ipcMain.handle("via:stream-stop", (event) =>
     trustedFrame(event.senderFrame) ? viaBrowser.stopStream() : { error: "未授权调用" });
 
-  ipcMain.handle("driver:launch-zadig", async (event) => {
-    if (!trustedFrame(event.senderFrame)) return { ok: false, error: "未授权调用" };
-    const candidates = [
-      path.join(__dirname, "tools", "zadig-2.9.exe"),
-      path.join(process.resourcesPath || "", "app", "desktop", "tools", "zadig-2.9.exe"),
-    ];
-    const exe = candidates.find((p) => p && fs.existsSync(p));
-    if (!exe) return { ok: false, error: "未找到内置 Zadig 驱动工具，请点击网页下载" };
-    const err = await shell.openPath(exe);
-    return err ? { ok: false, error: err } : { ok: true, path: exe };
-  });
+
 }
 
 function createWindow() {
@@ -202,6 +192,13 @@ function createWindow() {
       backgroundThrottling: false,
       preload: path.join(__dirname, "preload.cjs"),
     },
+  });
+  for (const eventName of ["will-navigate", "will-redirect"]) {
+    mainWindow.webContents.on(eventName, (event, target) => { if (!isTrusted(target)) event.preventDefault(); });
+  }
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === "https://zadig.akeo.ie/") void shell.openExternal(url);
+    return { action: "deny" };
   });
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
@@ -232,5 +229,14 @@ if (!app.requestSingleInstanceLock()) {
     setupPermissions();
     setupBridge();
     await createWindow();
+    if (process.argv.includes("--smoke-check")) {
+      const out = process.argv.find(x=>x.startsWith("--smoke-output="))?.slice(15);
+      try {
+        const ready = await mainWindow.webContents.executeJavaScript("Boolean(isSecureContext && navigator.usb && document.body.innerText.trim() && window.g3Telemetry)");
+        if (!ready) throw Error("Renderer startup failed");
+        if (out) fs.writeFileSync(out,"Tinkerglass ready");
+        app.quit();
+      } catch(e) { if(out) fs.writeFileSync(out,String(e)); app.exit(1); }
+    }
   });
 }

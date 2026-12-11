@@ -4,6 +4,7 @@
   // - Goggles 3 5-way joystick -> Windows PC / USB Android phone control
   // - Built-in minimalist Via browser (direct capture & cast to goggles)
   // - Phone-to-Goggles casting (LAN HTTP receiver + Android USB ADB + standalone Android app)
+  import { startStream, type StreamHandle } from "#mods/pcdisplay/web/stream.ts";
   import { onDestroy } from "svelte";
   import type { Adb } from "@yume-chan/adb";
   import { app } from "#web/app.svelte.ts";
@@ -21,14 +22,14 @@
     listAndroidPhones?: () => Promise<{ devices: Array<{ serial: string; label: string }>; error?: string }>;
     startPhoneUsb?: (serial?: string) => Promise<{ ok?: boolean; serial?: string; error?: string }>;
     stopPhoneUsb?: () => Promise<{ ok?: boolean }>;
-    onPhoneFrame?: (cb: (payload: { data: Uint8Array; mime: "image/jpeg" | "image/png" }) => void) => void;
+    onPhoneFrame?: (cb: (payload: { data: Uint8Array; mime: "image/jpeg" | "image/png" }) => void) => () => void;
     openVia?: (url?: string) => Promise<{ ok?: boolean; error?: string }>;
     navigateVia?: (url: string) => Promise<{ ok?: boolean; error?: string }>;
     actionVia?: (name: "back" | "forward" | "reload" | "home") => Promise<{ ok?: boolean; error?: string }>;
     startViaStream?: (fps: number, quality: number) => Promise<{ ok?: boolean; error?: string }>;
     stopViaStream?: () => Promise<{ ok?: boolean }>;
-    onViaFrame?: (cb: (jpeg: Uint8Array) => void) => void;
-    onViaState?: (cb: (state: { open: boolean; streaming: boolean; url: string }) => void) => void;
+    onViaFrame?: (cb: (jpeg: Uint8Array) => void) => () => void;
+    onViaState?: (cb: (state: { open: boolean; streaming: boolean; url: string }) => void) => () => void;
   }
 
   const desktop: G3DesktopBridge | undefined =
@@ -66,21 +67,36 @@
   let previewCanvas = $state<HTMLCanvasElement | null>(null);
   let framesReceived = $state(0);
 
+  const off: Array<(() => void) | undefined> = [];
+  let cast = $state<StreamHandle | undefined>();
+  let starting = $state(false);
+  let disposed = false;
+  let castStatus = $state("");
+  async function toggleCast() {
+    if (cast) { await cast.stop(); return; }
+    const usb = app.usb ?? app.dev?.usb;
+    if (!usb || !previewCanvas || starting || !framesReceived) return;
+    starting = true;
+    try {
+      const h = await startStream({ usb, control:app.link, sourceCanvas:previewCanvas, fps:30, bitrate:6e6, codec:"auto",accel:"auto",
+        onStatus:s => {castStatus = `发送 ${s.fps} 帧/秒`;}, onStop:reason => {cast=undefined; castStatus=reason;} });
+      if (disposed) await h.stop(); else if (h.active) cast=h;
+    } catch(e) {castStatus=String(e);} finally {starting=false;}
+  }
   let rendering = false;
   if (desktop) {
-    desktop.onViaState?.((st) => {
+    off.push(desktop.onViaState?.((st) => {
       viaOpen = st.open;
       viaStreaming = st.streaming;
       if (st.url && st.url !== "via://home") viaUrl = st.url;
       viaStatus = st.streaming
         ? `Via 极简浏览器正在画面采集（${st.url || "主页"}）`
         : st.open ? `Via 极简浏览器已打开（${st.url || "主页"}）` : "Via 浏览器未打开。";
-    });
-    desktop.onViaFrame?.((jpeg) => void drawPreview(jpeg, "image/jpeg"));
-    desktop.onPhoneFrame?.(({ data, mime }) => {
-      framesReceived += 1;
+    }));
+    off.push(desktop.onViaFrame?.((jpeg) => void drawPreview(jpeg, "image/jpeg")));
+    off.push(desktop.onPhoneFrame?.(({ data, mime }) => {
       void drawPreview(data, mime);
-    });
+    }));
   }
 
   async function drawPreview(bytes: Uint8Array, mime: "image/jpeg" | "image/png") {
@@ -91,6 +107,7 @@
       copy.set(bytes);
       const bmp = await createImageBitmap(new Blob([copy], { type: mime }));
       try {
+        if (disposed || !previewCanvas) return;
         const ctx = previewCanvas.getContext("2d");
         if (ctx) {
           ctx.fillStyle = "#111214";
@@ -98,12 +115,13 @@
           const scale = Math.min(previewCanvas.width / bmp.width, previewCanvas.height / bmp.height);
           const dw = Math.round(bmp.width * scale);
           const dh = Math.round(bmp.height * scale);
+          framesReceived++;
           ctx.drawImage(bmp, Math.round((previewCanvas.width - dw) / 2), Math.round((previewCanvas.height - dh) / 2), dw, dh);
         }
       } finally {
         bmp.close();
       }
-    } finally {
+    } catch { /* discard undecodable frames */ } finally {
       rendering = false;
     }
   }
@@ -299,7 +317,7 @@
       if (res?.error) { phoneStatus = res.error; toasts.show(res.error, "error"); return; }
       lanActive = true;
       lanUrls = res?.urls ?? [];
-      phoneStatus = `局域网接收已开启：手机访问 ${lanUrls.join(" 或 ")}`;
+      phoneStatus = `在新版 Android 应用中粘贴配对链接 ${lanUrls.join(" 或 ")}。请勿分享。`;
       toasts.show("局域网手机投屏接收端已启动", "success");
     }
   }
@@ -329,6 +347,13 @@
   }
 
   onDestroy(() => {
+    disposed = true;
+    for (const unsubscribe of off) unsubscribe?.();
+    void cast?.stop();
+    if (lanActive) void desktop?.stopPhoneLan?.();
+    if (usbActive) void desktop?.stopPhoneUsb?.();
+    if (viaStreaming) void desktop?.stopViaStream?.();
+    if (pcControlActive) void desktop?.stopPcControl?.();
     motion3Abort?.abort();
   });
 </script>
@@ -427,7 +452,9 @@
         </button>
       </div>
       <p class="muted small">{phoneStatus}{framesReceived > 0 ? ` · 已接收 ${framesReceived} 帧` : ""}</p>
-      <canvas class="preview" bind:this={previewCanvas} width="640" height="360"></canvas>
+      <button type="button" onclick={toggleCast} disabled={starting || (!cast && (!(app.usb ?? app.dev?.usb) || !framesReceived))}>{cast ? "停止发送到眼镜" : "将预览发送到眼镜"}</button>
+      <span class="muted small" role="status">{castStatus}</span>
+      <canvas class="preview" bind:this={previewCanvas} width="1280" height="720"></canvas>
     </section>
   </div>
 </div>
