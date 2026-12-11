@@ -633,15 +633,16 @@ const lastFrame = (dir: string, prefix: string) => {
   return join(dir, names[names.length - 1]);
 };
 
-test("the clean title bar and full-height DeepSeek arch portrait render cleanly", () => {
+test("the ornate glass title bar and true-color full-height DeepSeek arch portrait render cleanly", () => {
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(root(), "", join(dir, "f-%02d.ppm"));
   const at = pixels(lastFrame(dir, "f-"));
-  assert.deepEqual(at(960, 111), [0xf2, 0xef, 0xfb], "the top title bar has no center medallion dot");
-  const [r, g, b] = at(534, 520);
-  assert.ok(r !== 0xf3 || g !== 0xf0 || b !== 0xfb, "the left arched showcase draws the portrait");
-  const [br, bg, bb] = at(534, 900);
-  assert.ok(br !== 0xf3 || bg !== 0xf0 || bb !== 0xfb, "the portrait fills the full card without a bottom footer");
+  const [tr, tg, tb] = at(960, 100);
+  assert.ok(tr > 220 && tg > 220 && tb > 230, `clean frosted title bar got ${tr},${tg},${tb}`);
+  const [r, g, b] = at(534, 620);
+  assert.ok(r > 80 && g > 80 && b > 100, `true-color portrait pixel at (534,620) got ${r},${g},${b}`);
+  const [br, bg, bb] = at(534, 880);
+  assert.ok(br > 40 && bg > 40 && bb > 60, `portrait fills full arch at (534,880) got ${br},${bg},${bb}`);
 });
 
 test("the rail previews a category while it has the keys, and Right opens it", () => {
