@@ -17,10 +17,12 @@
 constexpr size_t bank_pairs = 16384;
 using Bank = std::array<int16_t, 2 * bank_pairs>;
 
-static int generate() {
+static int generate(const hdz::Mode &mode) {
     kp::hdztx::Options options;
+    options.mode = &mode;
+    options.status = kp::hdztx::vtx_byte(mode);
     options.snr_db = 35;
-    options.picture = [](int) { return kp::hdztx::test_card(0); };
+    options.picture = [&mode](int) { return kp::hdztx::test_card(0, mode); };
     kp::hdztx::Transmitter source(options);
     Bank bank;
     for (unsigned i = 0; i < 500; ++i) {
@@ -30,9 +32,10 @@ static int generate() {
     return std::fflush(stdout) != 0;
 }
 
-static int decode(const char *output) {
+static int decode(const char *output, const hdz::Mode &mode) {
     hdz::DecoderOptions options;
     options.offset_hz = 0;
+    options.band = mode.band;
     hdz::Decoder decoder(options);
     Bank bank;
     size_t pairs = 0, frames = 0;
@@ -70,8 +73,13 @@ int main(int argc, char **argv) {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    if (argc == 2 && std::string_view(argv[1]) == "generate") return generate();
-    if (argc == 3 && std::string_view(argv[1]) == "decode") return decode(argv[2]);
-    std::fputs("usage: frame_probe generate | frame_probe decode last.rgbx\n", stderr);
+    if (argc >= 3) {
+        const std::string_view name(argv[2]);
+        const hdz::Mode *mode = name == "720p60" ? &hdz::k720p60 :
+                                name == "540p60" ? &hdz::k540p60 : nullptr;
+        if (mode && argc == 3 && std::string_view(argv[1]) == "generate") return generate(*mode);
+        if (mode && argc == 4 && std::string_view(argv[1]) == "decode") return decode(argv[3], *mode);
+    }
+    std::fputs("usage: frame_probe generate MODE | frame_probe decode MODE last.rgbx\n", stderr);
     return 2;
 }

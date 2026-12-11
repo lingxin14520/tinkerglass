@@ -3,7 +3,9 @@ on:
   push:
     branches: [research/hdzero]
     paths:
-      - 'research/hdzero/**'
+      - 'research/hdzero/*.py'
+      - 'research/hdzero/*.cpp'
+      - 'research/hdzero/*.c'
       - '.github/workflows/hdzero-research.yml'
 permissions:
   contents: read
@@ -29,7 +31,8 @@ jobs:
         run: |
           set -o pipefail
           python3 research/hdzero/build_offline.py kepyur upstream "$RUNNER_TEMP/probe" --frame-probe
-          "$RUNNER_TEMP/probe" generate | "$RUNNER_TEMP/probe" decode "$RUNNER_TEMP/card.rgbx"
+          "$RUNNER_TEMP/probe" generate 720p60 | /usr/bin/time -f 'decoder max RSS: %M KiB' \
+            "$RUNNER_TEMP/probe" decode 720p60 "$RUNNER_TEMP/card.rgbx"
       - name: Present the decoded frame with the host UI
         run: |
           cc -std=gnu11 -O2 -DTG_HOST -Idevice/sdk -Idevice/lib/ui -Idevice/runtime/common \

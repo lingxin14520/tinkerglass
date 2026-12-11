@@ -22,11 +22,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("probe", type=Path)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--mode", choices=["720p60", "540p60"], default="720p60")
     parser.add_argument("--reference-rgbx", type=Path,
                         help="Save the last decoded baseline frame")
     args = parser.parse_args()
     probe = args.probe.resolve()
-    iq = subprocess.check_output([probe, "generate"])
+    iq = subprocess.check_output([probe, "generate", args.mode])
     if len(iq) != 500 * 16384 * 4:
         raise ValueError("incomplete synthetic signal")
 
@@ -47,8 +48,9 @@ def main():
                     intermediate = convert(args.ffmpeg, limited, 20000, rate)
                 data = convert(args.ffmpeg, intermediate, rate, 40000)
             last = Path(directory, name + ".rgbx")
-            result = json.loads(subprocess.check_output([probe, "decode", last], input=data))
+            result = json.loads(subprocess.check_output([probe, "decode", args.mode, last], input=data))
             result["case"] = name
+            result["mode"] = args.mode
             if abs(result["pairs"] - len(iq) // 4) > 4:
                 raise ValueError("round-trip duration changed")
             if last.exists():
@@ -57,7 +59,8 @@ def main():
                     raise ValueError("incomplete image")
                 result["rgbx_sha256"] = sha256(frame).hexdigest()
                 if name == "direct":
-                    if (result["width"], result["height"]) != (960, 720) or len(set(frame)) < 16:
+                    expected = (960, 720) if args.mode == "720p60" else (720, 536)
+                    if (result["width"], result["height"]) != expected or len(set(frame)) < 16:
                         raise ValueError("baseline picture mismatch")
                     reference = frame
                     if args.reference_rgbx:
