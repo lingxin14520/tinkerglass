@@ -41,6 +41,17 @@ int main(int argc, char **argv) {
     assert(!tg_ui_pointer_target(&ui, &area, &index));
     ui.click_x = 750; ui.click_y = 680;
     assert(tg_ui_pointer_target(&ui, &area, &index) && area == 2 && index == 0);
+    ui.popup_map = calloc(1, sizeof(tg_popup_hdr) + (size_t)POP_W * POP_H * 4);
+    assert(ui.popup_map);
+    *ui.popup_map = (tg_popup_hdr){ .magic = TG_POPUP_MAGIC, .x = POP_X, .y = POP_Y, .w = POP_W, .h = POP_H };
+    setenv("TG_UI_KEYS", "CLICK:400:210,CLICK:1130:660,CLICK:1100:420", 1);
+    /* The first click is on the old rail, outside the modal. The second hits
+     * Cancel even though OK has keyboard focus. */
+    assert(tg_ui_dialog(&ui, "Confirm", "Action", "OK", "Cancel", 0) == 0);
+    ui.row_box_ok = 0;
+    const char *choices[] = { "First", "Second", "Third" };
+    assert(tg_ui_dropdown(&ui, "Pick", choices, 3, 0) == 1);
+    free(ui.popup_map);
     ui_fonts_free(&ui); free(ui.px);
     puts("popup origin, scrolling, noninteractive rows and modal targets OK");
 }

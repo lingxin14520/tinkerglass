@@ -403,9 +403,9 @@ static int keys_open(tg_ui *ui) {
         snprintf(p, sizeof p, "%s/%s", TG_PATH_INPUT_DIR, devs[i]);
         ui->key_fd[i] = open(p, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
         if (ui->key_fd[i] < 0) { ui_log(ui, 'E', "cannot open %s: %s", p, strerror(errno)); return -1; }
-        /* exclusive where the policy allows it (permissive, as sessions are); under
-         * enforcing the grab is refused and core.display keeps the keys from the hidden UI */
-        if (ioctl(ui->key_fd[i], EVIOCGRAB, 1) < 0) ui_log(ui, 'I', "no grab on %s (%s): core.display filters the UI's keys", p, strerror(errno));
+        /* core.display observes the entire gesture, including the release of the
+         * key that opened us. Grabbing here can hide that release from the stock
+         * UI and leave its controller state held after this popup closes. */
     }
     /* Optional DJI RC Motion 3 inputs (ext_touch 1920x1080 AR cursor + wheel_keys + ext_key) */
     const char *extras[3] = { "ext_touch", "wheel_keys", "ext_key" };
@@ -509,6 +509,8 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                     }
                 } else {
                     /* wheel_keys / ext_key */
+                    if (ev.type == EV_REL && (ev.code == REL_WHEEL || ev.code == REL_DIAL) && ev.value)
+                        return ev.value > 0 ? TG_UI_UP : TG_UI_DOWN;
                     if (ev.type != EV_KEY || ev.value == 0) continue;
                     if (ev.code == KEY_UP || ev.code == KEY_PAGEUP || ev.code == KEY_VOLUMEUP) return TG_UI_UP;
                     if (ev.code == KEY_DOWN || ev.code == KEY_PAGEDOWN || ev.code == KEY_VOLUMEDOWN) return TG_UI_DOWN;

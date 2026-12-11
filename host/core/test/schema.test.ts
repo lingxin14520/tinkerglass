@@ -92,7 +92,7 @@ test("build discovery and bundle reader reject schema-invalid manifests", async 
     mkdirSync(join(dir, "mods/example"), { recursive: true });
     const invalid = { ...manifest, build: { preload: { src: 42 } } };
     writeFileSync(join(dir, "mods/example/mod.json"), JSON.stringify(invalid));
-    assert.throws(() => discoverMods(dir), /mods\/example\/mod\.json.*\/build\/preload\/src/);
+    assert.throws(() => discoverMods(dir), /mods[\\/]example[\\/]mod\.json.*\/build\/preload\/src/);
     for (const json of [false, true]) {
       const args = [join(root, "host/cli/src/main.ts"), "dev", "proto-mod",
         `--dir=${join(dir, "mods/example")}`, ...(json ? ["--json"] : [])];

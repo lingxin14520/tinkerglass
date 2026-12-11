@@ -8,7 +8,7 @@
  *     hidden through core.display's lease (the GUI comes back when the app
  *     closes or dies);
  *   - buttons: the app reads the goggles' keys; the hidden GUI doesn't get
- *     them (grabbed where allowed, else filtered by core.display);
+ *     them (filtered by core.display, which preserves the stock press/release state);
  *     tg_ui_key() returns them by name (the joystick's mirrored codes are
  *     handled through the contract's key map);
  *   - screenshots: `tg dev snap` gets the canvas while the app is in front.
