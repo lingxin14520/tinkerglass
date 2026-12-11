@@ -1,5 +1,11 @@
+import type { Manifest } from "#core/mod/manifest.ts";
+
 // Reactive i18n store for tinkerglass (defaults to Simplified Chinese "zh").
 // Shows the iOS language picker modal on first launch until the user confirms a language.
+
+export function isAnalogChannelTool(manifest: Manifest): boolean {
+  return manifest.id === "analog" && !!manifest.build?.bins?.channels && !manifest.build?.preload && !manifest.build?.bins?.analog_view;
+}
 
 export type Lang = "zh" | "en";
 
@@ -82,11 +88,12 @@ class I18nStore {
   }
 
   /** Localize built-in tinkerglass mod descriptions (fallback to manifest summary). */
-  modSummary(id: string, fallback: string): string {
+  modSummary(manifest: Manifest): string {
+    const { id, summary: fallback } = manifest;
+    if (isAnalogChannelTool(manifest)) return this.t("频道工具，可查看已有频道结果。搜频与换频需要独立接收服务。", "Channel tool for saved scan results. Scanning and tuning require a separate receiver service.");
     if (this.lang !== "zh") return fallback;
     const map: Record<string, string> = {
       app_manager: "G3 原生 ARM64 ELF 应用管理器：在眼镜内启动/退出/卸载应用，在电脑端安装、更新与日志调试。",
-      analog: "免外接接收机！直接调用 Goggles 3 内置 5.8G 射频接收模拟 FPV 图传，支持原厂录像、自动搜频与 20MHz 高画质。",
       background: "替换眼镜主页背景，支持内置极简预设或上传自定义图片。",
       osd_fonts: "自定义 Betaflight / INAV 飞控 OSD 字体以及眼镜自带的状态读数字体。",
       pcdisplay: "通过 USB 将电脑画面硬件解码投屏到眼镜，支持实时头追。",

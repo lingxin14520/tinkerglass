@@ -2,6 +2,7 @@
   import { resolve } from "$app/paths";
   import Icon, { type IconName } from "#web/components/Icon.svelte";
   import { DISCORD_URL, REPO_URL } from "#web/site.ts";
+  import { i18n } from "#web/i18n.svelte.ts";
   import firmware from "../../../../contract/firmware.json";
 
   const features: { icon: IconName; title: string; text: string }[] = [
@@ -33,7 +34,7 @@
       </p>
       <div class="row cta">
         <a class="btn primary big" href={resolve("/app")}><Icon name="plug" /> Open the app</a>
-        <a class="btn big" href={resolve("/mods")}>See the mods</a>
+        <a class="btn big" href={resolve("/mods")}>{i18n.t("模拟图传、HDZero 与应用管理器", "Analog FPV, HDZero and App Manager")}</a>
       </div>
       <p class="small muted">Works in Chrome or Edge on a computer, and Chrome on Android. Free and
         <a href={REPO_URL}>open source</a>.</p>

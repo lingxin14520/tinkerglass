@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { app } from "#web/app.svelte.ts";
   import { i18n } from "#web/i18n.svelte.ts";
   import Connect from "#web/components/Connect.svelte";
@@ -22,6 +23,7 @@
 <svelte:head><title>{i18n.t("tinkerglass — G3 控制台", "tinkerglass — app")}</title></svelte:head>
 
 <section class="wrap stack page">
+  <div><a href={resolve("/mods")}>{i18n.t("查看模拟图传、HDZero 与应用管理器的支持状态", "Check support for Analog FPV, HDZero and App Manager")}</a></div>
   {#if app.error && app.screen !== "working"}
     <div class="note bad" role="alert">
       <Icon name="alert" />

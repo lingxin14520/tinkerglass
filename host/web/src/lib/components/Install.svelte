@@ -98,7 +98,7 @@
               <span class="name"><strong>{i18n.modName(x.id, x.name)}</strong>
                 {#if x.default}<span class="pill accent">{i18n.t("推荐", "Recommended")}</span>{/if}
                 {#if modMaturity(x) !== "stable"}<span class="pill warn">{modMaturity(x).toUpperCase()}</span>{/if}</span>
-              <span class="muted small">{i18n.modSummary(x.id, x.summary)}</span>
+              <span class="muted small">{i18n.modSummary(x)}</span>
               {#if needed}<span class="small">{i18n.t(`被「${needed}」依赖，将随之一并安装。`, `Required by ${needed}: installed with it.`)}</span>{/if}
               {#if x.schema === 3 && (!app.fw?.version || !supportsFirmware(x, device.platform, app.fw.version))}
                 <span class="small warn">Requires platform / firmware: {Object.entries(x.platforms).map(([platform, range]) => `${platform} ${range}`).join(", ")}.</span>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
   import { app } from "#web/app.svelte.ts";
-  import { i18n } from "#web/i18n.svelte.ts";
+  import { i18n, isAnalogChannelTool } from "#web/i18n.svelte.ts";
   import { needsReload, parseConfig, settingShown, type Manifest } from "#core/mod/manifest.ts";
   import Icon, { type IconName } from "./Icon.svelte";
 
@@ -102,7 +102,7 @@
           <h3>{i18n.modName(id, manifest?.name ?? id)}</h3>
           <span class="muted small">{version}</span>
         </div>
-        {#if manifest}<p class="muted">{i18n.modSummary(id, manifest.summary)}</p>{/if}
+        {#if manifest}<p class="muted">{i18n.modSummary(manifest)}</p>{/if}
       </div>
     </div>
     <div class="save-pill">
@@ -188,8 +188,12 @@
     <details class="small details-box">
       <summary>{i18n.t("详细信息", "Details")}</summary>
       <div class="stack tight details-body">
-        {#if manifest.description}<p>{manifest.description}</p>{/if}
-        {#if manifest.capabilities?.length}<p>{i18n.t("功能：", "Does: ")}{manifest.capabilities.join(" · ")}</p>{/if}
+        {#if isAnalogChannelTool(manifest)}
+          <p>{i18n.t("频道工具位于「更多 → Tinkerglass → 应用」。此包缺少接收服务和「状态 → 切换」机型入口。", "Open the channel tool under More → Tinkerglass → Apps. This bundle omits the receiver service and the Status → Switch aircraft entry.")}</p>
+        {:else}
+          {#if manifest.description}<p>{manifest.description}</p>{/if}
+          {#if manifest.capabilities?.length}<p>{i18n.t("功能：", "Does: ")}{manifest.capabilities.join(" · ")}</p>{/if}
+        {/if}
         {#if manifest.schema === 2 && manifest.firmware}<p>{i18n.t("已验证固件：", "Tested on firmware ")}{manifest.firmware.join(", ")}</p>{/if}
         {#if manifest.links?.source}<p><a href={manifest.links.source}>{i18n.t("查看源码", "Source code")}</a></p>{/if}
       </div>

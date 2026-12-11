@@ -51,6 +51,21 @@ test("built site: the service worker precaches the whole build", { skip }, async
   assert.ok(cached.filter((f) => f.startsWith("_app/immutable/")).length >= 10, "the hashed assets");
 });
 
+test("built site: visitors can distinguish the analog channel tool, HDZero research and paused app manager", { skip }, () => {
+  const catalog = read("mods/index.html").toString();
+  for (const [id, status] of [
+    ["analog", "正式包仅含频道工具"],
+    ["hdzero", "离线研究已完成首轮验证"],
+    ["app-manager", "暂停发布 · 等待实机验收"],
+  ]) {
+    const card = catalog.match(new RegExp(`<article[^>]*id="${id}"[^>]*>([\\s\\S]*?)</article>`))?.[1];
+    assert.ok(card?.includes(status), id);
+    assert.match(card, /<a\s+href=/);
+    if (id !== "analog") assert.doesNotMatch(card, /href="[^"]*\/app\/?"/);
+  }
+  assert.doesNotMatch(catalog, /新增切换机型 ANALOG 入口/);
+});
+
 test("built site: app, worker and bundle are one pair", { skip }, async () => {
   const sha = createHash("sha256").update(read("bundle/tinkerglass.zip")).digest("hex");
   assert.ok(readFileSync(SW, "utf8").includes(sha), "the worker knows this bundle's hash");
