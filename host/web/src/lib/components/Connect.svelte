@@ -76,6 +76,7 @@
         <Icon name="plug" /> {connecting ? i18n.t("连接中…", "Connecting…") : i18n.t("连接设备", "Connect")}
       </button>
     {/if}
+    <a class="ghost" href="https://github.com/lingxin14520/tinkerglass/releases/tag/g3-v0.4.1" target="_blank" rel="noopener noreferrer">{i18n.t("桌面与手机客户端下载", "Desktop and Android downloads")}</a>
     {#if !mobile && !connecting}
       <a class="ghost zadig-btn" href="https://zadig.akeo.ie/" target="_blank" rel="noopener noreferrer"><Icon name="download" size={16} /> {i18n.t("从 Zadig 官网下载 WinUSB 工具", "Download Zadig from its official website")}</a>
     {/if}
@@ -91,7 +92,7 @@
           <li>
             <strong>Windows：</strong>
             {i18n.t(
-              "接口 4 需要安装 WinUSB 驱动。点击下方按钮启动/下载 Zadig → Options → 勾选 List All Devices → 选择 BULK Interface (Interface 4) (2CA3 0020 04) → 目标驱动选 WinUSB → 点击 Replace Driver 后重插眼镜。同时关闭 DJI Studio / DJI Assistant。",
+              "接口 4 需要安装 WinUSB 驱动。从下方官网链接下载并打开 Zadig → Options → 勾选 List All Devices → 选择 BULK Interface (Interface 4) (2CA3 0020 04) → 目标驱动选 WinUSB → 点击 Replace Driver 后重插眼镜。同时关闭 DJI Studio / DJI Assistant。",
               "Interface 4 needs the WinUSB driver via Zadig (BULK Interface 4, 2CA3 0020 04), and close DJI Studio / DJI Assistant or adb.",
             )}
           </li>

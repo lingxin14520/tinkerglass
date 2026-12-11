@@ -200,6 +200,7 @@
         app.dev.sh('for d in /sys/class/input/event*; do [ -e "$d" ] && printf "%s=%s\\n" "$(basename "$d")" "$(cat "$d/device/name" 2>/dev/null)"; done'),
         app.dev.sh("uname -m"),
       ]);
+      if (namesRes.code !== 0 || abiRes.code !== 0) throw new Error("设备未返回输入设备或系统架构");
       const size: 16 | 24 = abiRes.out.includes("64") ? 24 : 16;
       const byName = new Map<string, string>();
       for (const line of namesRes.out.split(/\r?\n/)) {

@@ -197,7 +197,7 @@ function createWindow() {
     mainWindow.webContents.on(eventName, (event, target) => { if (!isTrusted(target)) event.preventDefault(); });
   }
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === "https://zadig.akeo.ie/") void shell.openExternal(url);
+    if (["https://zadig.akeo.ie/", "https://github.com/lingxin14520/tinkerglass/releases/tag/g3-v0.4.1"].includes(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   mainWindow.once("ready-to-show", () => {
