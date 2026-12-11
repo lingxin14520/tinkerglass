@@ -370,6 +370,7 @@ static void stay_awake(int on)
 /* ---- is an O4 aircraft flying? (UI thread, 4 times a second) --------------
  * DJI's own summary for the OSD. Seen with an O4 Pro: it follows arming and disarming within half a second. */
 static int g_flying;
+static volatile int g_watch_ready;
 static struct { void *status, *status_class; int (*connected)(void *), (*motors)(void *); } A;
 
 static int64_t mono_ms(void)
@@ -388,6 +389,7 @@ static void toast_again(void *root)
 static void watch_aircraft(void *root)
 {
     static int64_t next, until;
+    if (!__atomic_load_n(&g_watch_ready, __ATOMIC_ACQUIRE)) return;
     const int64_t now = mono_ms();
     if (now < next || !A.motors || !g_auto_object || !root || !child(root, U.osd, 0)) return;
     next = now + 250;
@@ -579,5 +581,7 @@ void stock_ui_start(const tg_host *host)
     const tg_display_api *d = host->service_get(TG_SERVICE_DISPLAY, 2);
     if (!ok || !d) { TG_LOG(H, TG_WARN, "the stock UI keeps its O4 parts: missing %s", d ? "symbols" : "core.display"); return; }
     g_toast_class = U.toast;
+    if (U.count && U.at && U.osd && A.motors && A.connected && A.status && A.status_class && g_auto_object)
+        __atomic_store_n(&g_watch_ready, 1, __ATOMIC_RELEASE);
     g_display = d;
 }

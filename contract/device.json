@@ -227,7 +227,7 @@
   },
   "status_badge": {
     "$comment": "core.display's status pills on the goggles' screen: a card left of DJI's own bottom readouts, as tall as their icons, with the pills mods declare (mod.json home.pills, docs/mods.md) right-aligned in Home order, at most max; the leftmost that do not fit in w are left out. Each pill is its status file's pill= line (glyph, tone, count, level), or the declared glyph in grey while the mod writes no live status. core.display's status_icons: all shows every pill, grey ones muted; active only the coloured ones; off none. It is hidden while an app holds the display lease and while the UI is busy. x/y/w/h are full-res screen pixels; poll_ms: how often the status files are read.",
-    "x": 990,
+    "x": 740,
     "y": 974,
     "w": 260,
     "h": 40,

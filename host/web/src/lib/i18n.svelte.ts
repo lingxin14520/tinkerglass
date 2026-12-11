@@ -164,7 +164,9 @@ class I18nStore {
       "Overlay typeface": "飞控 OSD 字体",
       "Overlay symbols": "飞控 OSD 图标",
       "Goggles OSD typeface": "眼镜状态字体",
-      Mode: "网络模式",
+      Mode: "模式",
+      "Status icons": "底部状态图标",
+      "Joystick left opens Tinkerglass": "主页左推摇杆打开控制台",
       "5 GHz hotspot": "5 GHz 热点",
       "5 GHz channel": "5 GHz 信道",
       "2.4 GHz channel": "2.4 GHz 信道",
@@ -200,6 +202,12 @@ class I18nStore {
       Contours: "等高线",
       "My picture": "我的图片",
       "DJI picture": "大疆原厂图",
+      "Best one": "单天线（信号最强）",
+      "Two combined": "双天线合成",
+      "All four": "四天线合成",
+      all: "全部显示",
+      active: "仅显示运行中",
+      off: "关闭",
     };
     return map[raw] ?? raw;
   }

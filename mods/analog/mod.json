@@ -91,7 +91,7 @@
         "20 MHz"
       ],
       "live": true,
-      "help": "20 MHz keeps more colour and less grain on a weak link. 10 MHz leaves the radio more spare time. The picture starts again within a second."
+      "help": "20 MHz 在弱信号下色彩更好、噪点更少；10 MHz 射频余量更充裕。切换后约 1 秒恢复画面。"
     },
     "antennas": {
       "type": "enum",
@@ -103,28 +103,28 @@
         "All four"
       ],
       "live": true,
-      "help": "All four antennas combined on the goggles, the best two, or the best one alone. Simulated: about 6 dB less noise with four equal antennas (3 dB with two), nothing lost when some are weak. The picture starts again within a second."
+      "help": "选择四天线合成、双天线合成或单根最强天线接收，多天线合成可显著降低雪花噪点。切换后约 1 秒恢复画面。"
     },
     "click_filter": {
       "type": "bool",
       "label": "噪点脉冲抑制",
       "default": true,
       "live": true,
-      "help": "Replaces single-sample clicks of a weak signal (white and black dots). Applies at once."
+      "help": "过滤弱信号产生的单点黑白雪花脉冲，开启后立即生效。"
     },
     "temporal_filter": {
       "type": "bool",
       "label": "时域降噪",
       "default": true,
       "live": true,
-      "help": "Mixes still parts of the picture with the frame before: less grain. Applies at once."
+      "help": "对画面静止区域进行帧间平滑降噪，减少颗粒感，立即生效。"
     },
     "search_on_open": {
       "type": "bool",
       "label": "打开时自动搜频",
       "default": true,
       "live": true,
-      "help": "In analog mode, opening the channel list searches the band by itself when the last search is old or found no video. Never while a picture is on air, and a search stops the picture. In O4 mode only the very first entry searches."
+      "help": "在模拟模式下打开频点列表时，若上次搜频较久或无信号则自动搜频（已有画面时不会中断）；O4 模式下仅首次进入时自动搜频。"
     }
   },
   "menu": [
@@ -137,7 +137,7 @@
     },
     {
       "label": "模拟图传快捷栏",
-      "subtitle": "Band and channel at the foot of the picture",
+      "subtitle": "在模拟画面底部快速切换频段与频道",
       "run": "quickbar",
       "kind": "hidden"
     }
@@ -154,7 +154,7 @@
     ],
     "logs": [
       {
-        "label": "Analog",
+        "label": "模拟图传",
         "file": "service.log"
       }
     ]

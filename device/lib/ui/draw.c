@@ -195,17 +195,67 @@ static const char *zh_display(const char *s) {
         { "Button sounds", "按键音效" },
         { "OSD fonts", "OSD 字体" },
         { "Network", "网络设置" },
+        { "Display", "显示与快捷操控" },
+        { "Analog", "模拟图传" },
+        { "Analog channels", "模拟图传 · 频点" },
         { "Use the goggles as a PC monitor", "将飞行眼镜作为电脑显示器" },
         /* Setting labels */
         { "Volume", "音量" },
         { "Overlay typeface", "飞控 OSD 字体" },
         { "Overlay symbols", "飞控 OSD 图标" },
         { "Goggles OSD typeface", "眼镜状态字体" },
-        { "Mode", "网络模式" },
+        { "Mode", "模式" },
+        { "Channel", "频点" },
+        { "Status icons", "底部状态图标" },
+        { "Joystick left opens Tinkerglass", "主页左推摇杆打开控制台" },
         { "5 GHz hotspot", "5 GHz 热点" },
         { "5 GHz channel", "5 GHz 信道" },
         { "2.4 GHz channel", "2.4 GHz 信道" },
         { "Join band", "接入频段" },
+        /* Analog channels & status */
+        { "Searching", "正在搜频" },
+        { "Search", "开始搜频" },
+        { "Search again", "重新搜频" },
+        { "CHANNELS", "可用频点" },
+        { "No video found", "未检测到模拟画面" },
+        { "No channels yet", "暂无搜频记录" },
+        { "No channel yet", "尚未选择频点" },
+        { "All channels", "全部频点" },
+        { "Common bands", "常用频段" },
+        { "Stops the picture", "将暂停当前画面" },
+        { "Not in the last search", "不在上次搜频结果中" },
+        { "on air", "接收中" },
+        { "last", "上次" },
+        { "O4 armed", "O4 飞机已解锁" },
+        { "Refused: O4 armed", "飞机已解锁，禁止切换" },
+        { "On air: OK again", "接收中：再按确认搜频" },
+        { "Not sent", "指令发送失败" },
+        { "Tuned, not saved", "已切频但未保存" },
+        { "Radio not restored", "射频恢复失败" },
+        { "Back to O4", "已恢复 O4 数字图传" },
+        { "Pick a channel", "请选择频点" },
+        { "Pick", "选频" },
+        { "Search done", "搜频完成" },
+        { "Paused", "已暂停" },
+        { "No video", "无视频信号" },
+        { "Starting", "启动中" },
+        { "Stopping", "停止中" },
+        { "Failed", "失败" },
+        /* Analog quickbar */
+        { "SEARCH", "搜频" },
+        { "Scan", "扫描" },
+        { "BAND", "频段" },
+        { "CHANNEL", "频道" },
+        { "FREQUENCY", "频率" },
+        { "OK TO TUNE", "按确认切频" },
+        { "SIGNAL", "信号" },
+        { "OK?", "再按确认" },
+        { "Armed", "已解锁" },
+        { "Range", "超范围" },
+        /* Analog config options */
+        { "Best one", "单天线（最强）" },
+        { "Two combined", "双天线合成" },
+        { "All four", "四天线合成" },
         /* Option values */
         { "Aurora", "极光" },
         { "Stars", "星空" },
@@ -219,6 +269,10 @@ static const char *zh_display(const char *s) {
         { "Wood", "木鱼敲击" },
         { "Tick", "极简轻点" },
         { "Off", "关闭" },
+        { "all", "全部显示" },
+        { "active", "仅运行中" },
+        { "off", "关闭" },
+        { "on", "开启" },
         { "auto", "自动" },
         { "dji", "大疆原厂" },
         { "inav", "INAV 高清" },
@@ -231,7 +285,7 @@ static const char *zh_display(const char *s) {
         { "vision", "视觉体" },
         { "atkinson", "易读体" },
         { "uploaded", "已上传字体" },
-        /* Logs & status & notes */
+        /* Logs & status & notes & hints */
         { "All logs", "全部日志" },
         { "Warnings + errors", "警告与错误" },
         { "All levels", "全部级别" },
@@ -262,9 +316,65 @@ static const char *zh_display(const char *s) {
         { "OK", "确定" },
         { "Cancel", "取消" },
         { "Back", "返回" },
+        { "Back  stop", "返回  停止搜频" },
+        { "Back  close", "返回  关闭" },
+        { "···  more", "···  更多" },
+        { "OK  close", "确认  关闭" },
+        { "‹ ›  choose   ·   OK  run   ·   Back  cancel", "‹ ›  选择   ·   确认  执行   ·   返回  取消" },
+        { "UP/DOWN  choose   ·   OK  pick   ·   Back", "上下  选择   ·   确认  选中   ·   返回" },
+        { "UP/DOWN  categories   ·   OK  open   ·   Back  close", "上下  分类   ·   确认  进入   ·   返回  关闭" },
+        { "UP/DOWN  categories   ·   Back  close", "上下  分类   ·   返回  关闭" },
+        { "All channels  ·  about 13 s", "全频段扫描  ·  约 13 秒" },
+        { "Common bands  ·  about 13 s", "常用频段扫描  ·  约 13 秒" },
+        { "Stops the picture  ·  about 13 s", "将暂停画面  ·  约 13 秒" },
     };
     for (size_t i = 0; i < sizeof dict / sizeof dict[0]; i++) {
         if (!strcmp(s, dict[i].en)) return dict[i].zh;
+    }
+    /* Dynamic formatted strings (channels.c, quickbar.c, detail overlay) */
+    static char zbuf[4][160];
+    static unsigned zi;
+    int a = 0, b = 0, c = 0;
+    char tail[32];
+    if (sscanf(s, "%d with video  \xc2\xb7  %d found", &a, &b) == 2) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "%d 个有画面  ·  共 %d 频点", a, b);
+        return o;
+    }
+    if (sscanf(s, "%d more  \xc2\xb7  no video", &a) == 1) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "其余 %d 个频点  ·  无画面", a);
+        return o;
+    }
+    if (sscanf(s, "Video  \xc2\xb7  %d dBm", &a) == 1) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "有画面  ·  %d dBm", a);
+        return o;
+    }
+    if (sscanf(s, "No video  \xc2\xb7  %d dBm", &a) == 1) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "无画面  ·  %d dBm", a);
+        return o;
+    }
+    if (sscanf(s, "All channels  \xc2\xb7  %d s", &a) == 1) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "全频段  ·  %d 秒", a);
+        return o;
+    }
+    if (sscanf(s, "Common bands  \xc2\xb7  %d s", &a) == 1) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "常用频段  ·  %d 秒", a);
+        return o;
+    }
+    if (sscanf(s, "SIGNAL \xc2\xb7 %31s", tail) == 1) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "信号 · %s", tail);
+        return o;
+    }
+    if (sscanf(s, "UP/DOWN  scroll   \xc2\xb7   OK  close   \xc2\xb7   %d-%d of %d", &a, &b, &c) == 3) {
+        char *o = zbuf[zi++ & 3];
+        snprintf(o, sizeof zbuf[0], "上下  翻页   ·   确认  关闭   ·   %d-%d / 共 %d 行", a, b, c);
+        return o;
     }
     return s;
 }
@@ -956,8 +1066,9 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
         snprintf(line, sizeof line, "UP/DOWN  categories   ·   %sBack  close", enter ? "OK  open   ·   " : "");
     } else {
         const char *k = sel >= 0 && sel < s->n ? pane_keys(&s->items[sel]) : NULL;
-        if (k && s->hint && *s->hint) snprintf(line, sizeof line, "%s   ·   %s", k, s->hint);
-        else snprintf(line, sizeof line, "%s", k ? k : s->hint ? s->hint : "");
+        const char *hint = s->hint && *s->hint ? zh_display(s->hint) : NULL;
+        if (k && hint) snprintf(line, sizeof line, "%s   ·   %s", k, hint);
+        else snprintf(line, sizeof line, "%s", k ? k : hint ? hint : "");
     }
     int morew = more ? tg_ui_text_width(ui, TG_FONT_SMALL, "···  more") : 0;
     if (more) tg_ui_text(ui, TG_FONT_SMALL, px + pw - morew, hints_y, "···  more", C_ACCENT);

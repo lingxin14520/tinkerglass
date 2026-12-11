@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "tg.h"
 
@@ -271,15 +272,17 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
     if (!real) real = (void *(*)(const void *, const void *))dlsym(RTLD_NEXT, "EwLoadResource");
     if (!real) return 0;
 
-    if (g_enabled && res && g_at) {
+    if (__atomic_load_n(&g_enabled, __ATOMIC_ACQUIRE) && res) {
+        atlas *at = __atomic_load_n(&g_at, __ATOMIC_ACQUIRE);
+        if (!at) return real(res, vmt);
         stock_resolve();
         for (int i = 0; i < ATLASES; i++) {
             if (!g_stock[i] || g_stock[i] != res) continue;
-            if (g_at[i].epoch != g_epoch) g_at[i].built = 0;    /* settings changed since */
+            if (at[i].epoch != g_epoch) at[i].built = 0;    /* settings changed since */
             build_atlas(i);
-            if (g_at[i].built && g_at[i].stream) {
+            if (at[i].built && at[i].stream) {
                 if (!(++g_served & 7)) TG_LOG(H, TG_INFO, "atlases served: %u", g_served);
-                return real(&g_at[i].variant, vmt);
+                return real(&at[i].variant, vmt);
             }
             break;
         }
@@ -328,10 +331,18 @@ static dpack *resolve(const char *kind, const char *value, int canvas, const cha
     char path[512];
     if (!strcmp(pick, "uploaded")) {
         if (!data) {
-            TG_LOG(H, TG_WARN, "font=uploaded but there is no data folder");
-            return NULL;
+            if (canvas == 0) TG_LOG(H, TG_INFO, "font=uploaded but no data folder yet; using %s", NATIVE[canvas]);
+            pick = NATIVE[canvas];
+            if (!files) return NULL;
+            snprintf(path, sizeof path, "%s/assets/%s-%s.dpf", files, kind, pick);
+        } else {
+            snprintf(path, sizeof path, "%s/osd_fonts.dpf", data);
+            if (access(path, F_OK) != 0) {
+                if (canvas == 0) TG_LOG(H, TG_INFO, "%s: not uploaded yet; using default typeface", path);
+                if (!files) return NULL;
+                snprintf(path, sizeof path, "%s/assets/%s-%s.dpf", files, kind, NATIVE[canvas]);
+            }
         }
-        snprintf(path, sizeof path, "%s/osd_fonts.dpf", data);
     } else {
         if (!files) return NULL;
         snprintf(path, sizeof path, "%s/assets/%s-%s.dpf", files, kind, pick);
@@ -347,7 +358,7 @@ static void apply_config(void) {
     H->cfg_get(NULL, "font", font, sizeof font);
     H->cfg_get(NULL, "icons", icons, sizeof icons);
     g_epoch++;
-    g_enabled = 0;
+    __atomic_store_n(&g_enabled, 0, __ATOMIC_RELEASE);
     for (int c = 0; c < 2; c++) g_side[c].text = g_side[c].icons = NULL;
 
     int have_files = H->path(TG_PATH_KIND_FILES, NULL, files, sizeof files) >= 0;
@@ -373,8 +384,8 @@ static void apply_config(void) {
         return;
     }
     /* the previous structs stay allocated: an object built around them may still be drawn */
-    g_at = fresh;
-    g_enabled = 1;
+    __atomic_store_n(&g_at, fresh, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_enabled, 1, __ATOMIC_RELEASE);
     for (int c = 0; c < 2; c++)
         TG_LOG(H, TG_INFO, "ready: %s canvas: text %s, icons %s",
                c == CANVAS_BF ? "BF" : "INAV",

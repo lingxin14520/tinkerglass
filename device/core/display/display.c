@@ -425,7 +425,8 @@ static void popup_remove(void *arg) {
     popmap *pm = arg;
     if (pm == g_pop_pm) {
         popup_ack(0);
-        if (g_pop_group && g_pop_parent) E.remove(g_pop_parent, g_pop_group);
+        if (g_pop_group && g_pop_parent && g_pop_parent == __atomic_load_n(&g_root, __ATOMIC_RELAXED))
+            E.remove(g_pop_parent, g_pop_group);
         g_slide_t0 = -1;
         /* the group, the view, its ResourcesBitmap and the bitmap are the UI's garbage now */
         g_pop_group = g_pop_view = g_pop_raw = NULL;
@@ -623,7 +624,7 @@ __attribute__((visibility("default"))) void tg_mod_changed(int what) {
     int key = H->cfg_get(NULL, "console_key", value, sizeof value) > 0 && value[0] == '1';
     __atomic_store_n(&g_console_key, key, __ATOMIC_RELAXED);
     if (!g_nbsrc) return;
-    badge_show mode = badge_show_of(H->cfg_get(NULL, "status_icons", value, sizeof value) >= 0 ? value : NULL);
+    badge_show mode = badge_show_of(H->cfg_get(NULL, "status_icons", value, sizeof value) >= 0 ? value : "active");
     __atomic_store_n(&g_badge_mode, mode, __ATOMIC_RELAXED);
 }
 
@@ -679,10 +680,11 @@ static void *badge_card(void *root) {
 
 static void badge_apply(void *arg) {
     (void)arg;
+    (void)__atomic_load_n(&g_badge_pending, __ATOMIC_ACQUIRE);
     void *root = __atomic_load_n(&g_root, __ATOMIC_RELAXED);
     int show = g_badge_job.state.n && !badge_blocked() && __atomic_load_n(&g_badge_mode, __ATOMIC_RELAXED) != BADGE_SHOW_OFF;
     if (g_badge_group && (!show || g_badge_parent != root)) {
-        E.remove(g_badge_parent, g_badge_group);
+        if (g_badge_parent == root) E.remove(g_badge_parent, g_badge_group);
         g_badge_group = g_badge_raw = g_badge_parent = NULL;
         g_badge_drawn.n = 0;
     }
@@ -902,7 +904,9 @@ static int find_framebuffers(void *fbs[MAX_FRAMEBUFFERS]) {
     while (n < MAX_FRAMEBUFFERS && fgets(line, sizeof line, f)) {
         if (!strstr(line, "dmabuf")) continue;
         unsigned long start, end;
-        if (sscanf(line, "%lx-%lx", &start, &end) == 2 && (long)(end - start) == FRAME_SIZE) fbs[n++] = (void *)start;
+        char perms[8];
+        if (sscanf(line, "%lx-%lx %7s", &start, &end, perms) == 3 && perms[0] == 'r' && (long)(end - start) == FRAME_SIZE)
+            fbs[n++] = (void *)start;
     }
     fclose(f);
     return n;

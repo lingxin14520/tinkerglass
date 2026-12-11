@@ -214,8 +214,13 @@ int goggles_font_init(const tg_host *host) {
         TG_LOG(H, TG_WARN, "no %s folder; DJI's OSD text faces stay", uploaded ? "data" : "files");
         return 0;
     }
-    if (uploaded) snprintf(path, sizeof path, "%s/osd_fonts.ofa", dir);
-    else snprintf(path, sizeof path, "%s/assets/goggles-%s.ofa", dir, v);
+    if (uploaded) {
+        snprintf(path, sizeof path, "%s/osd_fonts.ofa", dir);
+        if (access(path, F_OK) != 0) {
+            TG_LOG(H, TG_INFO, "%s: not uploaded yet; DJI's OSD text faces stay", path);
+            return 0;
+        }
+    } else snprintf(path, sizeof path, "%s/assets/goggles-%s.ofa", dir, v);
     if (load_file(path) != 0) {
         TG_LOG(H, TG_WARN, "%s: not a usable atlas; DJI's OSD text faces stay", path);
         return 0;
