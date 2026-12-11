@@ -24,7 +24,7 @@ let viaBrowser;
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "tg-desktop",
-  privileges: { standard: true, secure: true, supportFetchAPI: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
 }]);
 
 function isTrusted(url) {
@@ -201,6 +201,7 @@ function createWindow() {
     return { action: "deny" };
   });
   mainWindow.once("ready-to-show", () => {
+    if (process.argv.includes("--smoke-check")) return;
     mainWindow.show();
     mainWindow.focus();
   });
@@ -230,13 +231,20 @@ if (!app.requestSingleInstanceLock()) {
     setupBridge();
     await createWindow();
     if (process.argv.includes("--smoke-check")) {
+      let state;
+      for (let i=0;i<80;i++){
+        state=await mainWindow.webContents.executeJavaScript("({secure:isSecureContext, usb:!!navigator.usb, bridge:!!window.g3Telemetry, text:document.body.innerText.trim().slice(0,120),url:location.href})");
+        if(state.secure && state.usb && state.bridge && state.text && state.text !== "Not found") break;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      if(!(state?.secure && state.usb && state.bridge && state.text && state.text !== "Not found"))throw Error("Renderer startup: "+JSON.stringify(state));
       const out = process.argv.find(x=>x.startsWith("--smoke-output="))?.slice(15);
-      try {
-        const ready = await mainWindow.webContents.executeJavaScript("Boolean(isSecureContext && navigator.usb && document.body.innerText.trim() && window.g3Telemetry)");
-        if (!ready) throw Error("Renderer startup failed");
-        if (out) fs.writeFileSync(out,"Tinkerglass ready");
-        app.quit();
-      } catch(e) { if(out) fs.writeFileSync(out,String(e)); app.exit(1); }
+      if(out)fs.writeFileSync(out,"Tinkerglass ready");
+      app.quit();
     }
+  }).catch(e=>{
+    const out=process.argv.includes("--smoke-check") && process.argv.find(x=>x.startsWith("--smoke-output="))?.slice(15);
+    if(out)fs.writeFileSync(out,String(e.stack ?? e));
+    console.error(e); app.exit(1);
   });
 }

@@ -29,9 +29,9 @@ $meta = @{name=$name.ToLowerInvariant();version=$version;main="desktop/main.cjs"
 [IO.File]::WriteAllText("$app/package.json",$meta)
 $report = Join-Path ([IO.Path]::GetTempPath()) ("g3-smoke-" + [Guid]::NewGuid().ToString("N") + ".txt")
 $p = Start-Process -FilePath "$stage/$name.exe" -ArgumentList "--smoke-check","`"--smoke-output=$report`"" -Wait -PassThru -WindowStyle Hidden
-if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $report)) {throw "Desktop startup failed."}
+if (!(Test-Path -LiteralPath $report)) {throw "Desktop exited without reporting startup (exit $($p.ExitCode))."}
 $result = Get-Content -LiteralPath $report -Raw
-if ($result -notmatch "tray background active|Tinkerglass ready") { throw $result }
+if ($p.ExitCode -ne 0 -or $result -notmatch "tray background active|Tinkerglass ready") { throw $result }
 $zip = "$root/release/$name-Windows-x64.zip"
 if (Test-Path -LiteralPath $zip) {Remove-Item -LiteralPath $zip}
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
