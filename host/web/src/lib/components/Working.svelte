@@ -110,15 +110,16 @@
   .steps li.done:not(:last-child)::before { background: var(--ok); }
   .mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-grid; place-items: center; flex: none; background: var(--surface); position: relative; z-index: 1; }
   .done { color: var(--ink); }
-  .done .mark { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+  .done .mark { background: var(--ok); border-color: var(--ok); color: var(--surface); animation: iosPop 320ms var(--ease-spring) both; }
   .now { color: var(--ink); font-weight: 650; }
   .now .mark { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
   .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .label { display: grid; gap: 4px; padding-top: 1px; min-width: 0; }
   .detail { font-weight: 450; font-size: 13.5px; color: var(--muted); }
-  .mini { display: block; height: 5px; border-radius: 99px; background: var(--surface-2); overflow: hidden; max-width: 320px; }
-  .mini span { display: block; height: 100%; background: var(--accent) var(--grad); border-radius: inherit; transition: width 0.3s; }
+  .mini { display: block; height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; max-width: 320px; }
+  .mini > span { display: block; height: 100%; border-radius: 99px; background: var(--accent) var(--grad); transition: width 260ms var(--ease-smooth); position: relative; overflow: hidden; }
+  .mini > span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,0.45) 50%, transparent 80%); animation: shimmerSweep 1.3s ease-in-out infinite; }
   .compact { grid-template-columns: 112px 1fr; gap: 24px; padding: 22px; max-width: none; }
   .compact .ring { width: 112px; }
   .compact .pct { font-size: 26px; }
@@ -127,8 +128,9 @@
   .compact .steps li { padding: 3px 0; }
   .slim { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 14px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-2); }
   .slim .why { grid-column: 1 / -1; }
-  .slim .bar-s { grid-column: 1 / -1; height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
-  .slim .bar-s span { display: block; height: 100%; background: var(--accent) var(--grad); transition: width 0.6s; }
+  .slim .bar-s { grid-column: 1 / -1; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .slim .bar-s span { display: block; height: 100%; background: var(--accent) var(--grad); transition: width 0.6s var(--ease-smooth); position: relative; overflow: hidden; }
+  .slim .bar-s span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,0.45) 50%, transparent 80%); animation: shimmerSweep 1.6s ease-in-out infinite; }
   @media (max-width: 700px) {
     .working { grid-template-columns: 1fr; justify-items: center; gap: 22px; padding: 22px 18px; }
     .side { width: 100%; }

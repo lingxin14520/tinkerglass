@@ -42,12 +42,12 @@
     font-weight: 560;
     opacity: 1;
     transform: translateY(0) scale(1);
-    transition: opacity 400ms ease, transform 400ms var(--ease-out);
+    transition: opacity 280ms ease, transform 360ms var(--ease-spring);
   }
   @starting-style {
     .toast-item {
       opacity: 0;
-      transform: translateY(16px) scale(0.96);
+      transform: translateY(18px) scale(0.92);
     }
   }
   .toast-item[data-leaving="true"] {

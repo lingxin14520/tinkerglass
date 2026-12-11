@@ -32,6 +32,8 @@
   --r: 20px;
   --r-sm: 12px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   color-scheme: light;
@@ -50,14 +52,31 @@
 html, body { margin: 0; }
 html { scrollbar-gutter: stable; }
 body {
-  background:
-    radial-gradient(880px 380px at 14% -8%, var(--hero-glow), transparent 65%),
-    radial-gradient(720px 340px at 88% -4%, var(--hero-glow-2), transparent 60%),
-    var(--bg);
+  background: var(--bg);
   color: var(--ink);
   font: 14.5px/1.55 var(--f-ui);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  position: relative;
+  overflow-x: clip;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: -120px -80px auto;
+  height: 520px;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(880px 380px at 14% 12%, var(--hero-glow), transparent 65%),
+    radial-gradient(720px 340px at 86% 18%, var(--hero-glow-2), transparent 60%);
+  animation: ambientFloat 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ambientFloat {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, -10px, 0) scale(1.03); }
+  100% { transform: translate3d(-14px, 12px, 0) scale(1.01); }
 }
 a { color: var(--accent); text-underline-offset: 2px; transition: opacity 150ms ease; }
 @media (hover: hover) and (pointer: fine) { a:hover { opacity: 0.75; } }
@@ -105,14 +124,38 @@ code { overflow-wrap: anywhere; }
 .card.flat { box-shadow: none; }
 
 @keyframes iosEnter {
-  from { opacity: 0; transform: translateY(8px) scale(0.988); filter: blur(1.5px); }
+  from { opacity: 0; transform: translateY(10px) scale(0.985); filter: blur(2px); }
   to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
 }
-.ios-enter {
-  animation: iosEnter 280ms var(--ease-out) both;
+@keyframes iosTabReveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
+@keyframes iosPop {
+  0% { opacity: 0; transform: scale(0.65); }
+  70% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmerSweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(220%); }
+}
+.ios-enter {
+  animation: iosEnter 320ms var(--ease-smooth) both;
+}
+.ios-tab-enter {
+  animation: iosTabReveal 260ms var(--ease-smooth) both;
+}
+.ios-stagger > * {
+  animation: iosEnter 320ms var(--ease-smooth) both;
+}
+.ios-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.ios-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.ios-stagger > *:nth-child(4) { animation-delay: 135ms; }
+.ios-stagger > *:nth-child(5) { animation-delay: 180ms; }
+.ios-stagger > *:nth-child(6) { animation-delay: 225ms; }
 
-/* Tactile iOS Pill Buttons (Emil Kowalski: scale 0.97 on :active, exact property transitions) */
+/* Tactile iOS Pill Buttons (Emil Kowalski: scale 0.96 on :active, spring feedback & sheen) */
 button, .btn {
   font: 600 13.5px/1 var(--f-ui);
   border-radius: 999px;
@@ -129,11 +172,11 @@ button, .btn {
   min-height: 38px;
   user-select: none;
   transition:
-    transform 150ms var(--ease-out),
+    transform 160ms var(--ease-spring),
     background-color 160ms ease,
     border-color 160ms ease,
     color 160ms ease,
-    box-shadow 180ms var(--ease-out),
+    box-shadow 220ms var(--ease-smooth),
     opacity 150ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -141,27 +184,42 @@ button, .btn {
     background: var(--surface-2);
     border-color: #b8b8bf;
     color: var(--ink);
+    transform: translateY(-1px);
   }
 }
-button:active:not(:disabled), .btn:active { transform: scale(0.97); }
+button:active:not(:disabled), .btn:active { transform: scale(0.96); }
 button:disabled { opacity: 0.44; cursor: default; }
-button svg, .btn svg { flex: none; }
+button svg, .btn svg { flex: none; transition: transform 200ms var(--ease-spring); }
 
 .primary {
   background: var(--accent) var(--grad);
   color: var(--accent-ink);
   border-color: transparent;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), var(--glow);
+  position: relative;
+  overflow: hidden;
+}
+.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
+  transform: translateX(-120%);
+  pointer-events: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .primary:hover:not(:disabled), .btn.primary:hover {
     background: var(--accent-hover);
     color: var(--accent-ink);
     border-color: transparent;
-    box-shadow: 0 6px 20px rgb(0 122 255 / 0.30);
+    transform: translateY(-1.5px);
+    box-shadow: 0 8px 22px rgb(0 122 255 / 0.32);
+  }
+  .primary:hover:not(:disabled)::after, .btn.primary:hover::after {
+    animation: shimmerSweep 680ms var(--ease-smooth);
   }
 }
-.primary:active:not(:disabled), .btn.primary:active { transform: scale(0.97); }
+.primary:active:not(:disabled), .btn.primary:active { transform: scale(0.96); }
 .big { font-size: 15px; padding: 13px 24px; min-height: 46px; border-radius: 999px; }
 
 .danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: var(--surface); }
@@ -236,24 +294,26 @@ input[type="file"]::file-selector-button {
 }
 input[type="file"]::file-selector-button:active { transform: scale(0.97); }
 
-/* iOS Toggle Switch */
+/* iOS Toggle Switch with Elastic Squash-and-Stretch Thumb */
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
 .switch input {
   appearance: none; -webkit-appearance: none; width: 48px; height: 28px; border-radius: 999px;
   margin: 0; flex: none; background: #d1d1d6; position: relative; cursor: pointer;
-  transition: background-color 200ms var(--ease-out);
+  transition: background-color 220ms var(--ease-smooth), box-shadow 180ms ease;
 }
 .switch input::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.22);
-  transition: transform 220ms var(--ease-out);
+  content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 999px;
+  background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.22);
+  transition: transform 260ms var(--ease-spring), width 160ms var(--ease-smooth);
 }
+.switch input:active:not(:disabled)::after { width: 29px; }
 .switch input:checked { background: #34c759; }
 .switch input:checked::after { transform: translateX(20px); }
+.switch input:checked:active:not(:disabled)::after { transform: translateX(15px); }
 .switch input:disabled { opacity: 0.45; cursor: default; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ios-enter, .dot.live { animation: none !important; }
+  body::before, .ios-enter, .ios-tab-enter, .ios-stagger > *, .dot.live { animation: none !important; }
   button, .btn, .card, .switch input::after { transition: opacity 150ms ease, background-color 150ms ease !important; }
-  button:active:not(:disabled), .btn:active { transform: none !important; }
+  button:hover:not(:disabled), .btn:hover, button:active:not(:disabled), .btn:active { transform: none !important; }
 }

@@ -160,20 +160,23 @@
   .fw details[open] .why { display: none; }
   .fw strong { font-size: 16.5px; }
   .fw span { display: block; font-size: 14px; max-width: 90ch; padding: 4px 0 2px 36px; }
-  .top { border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(10px) saturate(1.4); }
+  .top { border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); }
   /* brand left, the app in the middle, the rest right: three columns, so nothing moves between pages */
   .top-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding-block: 12px; }
-  .brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 760; font-size: 19px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; justify-self: start; }
+  .brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 760; font-size: 19px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; justify-self: start; transition: transform 220ms var(--ease-spring), opacity 150ms ease; }
+  .brand svg { transition: transform 320ms var(--ease-spring); }
+  .brand:hover svg { transform: scale(1.08) rotate(-4deg); }
   nav { gap: 4px; justify-self: end; flex-wrap: nowrap; }
-  nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
-  nav a:hover { color: var(--ink); background: var(--accent-soft); }
+  nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 10px; transition: transform 180ms var(--ease-spring), background-color 180ms ease, color 160ms ease; }
+  nav a:hover { color: var(--ink); background: var(--accent-soft); transform: translateY(-1px); }
+  nav a:active { transform: scale(0.96); }
   nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
   .lang-btn { min-height: 32px; padding: 4px 12px; font-size: 12.5px; background: var(--surface-2); border-color: var(--line); }
   .app { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 10px 26px; border-radius: 999px; font-weight: 720; font-size: 16px; text-decoration: none;
     background: var(--accent) var(--grad); color: var(--accent-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), var(--glow);
-    transition: box-shadow 0.2s, transform 0.15s, filter 0.15s; }
-  .app:hover { filter: brightness(1.08) saturate(1.1); transform: translateY(-1px); }
-  .app:active { transform: translateY(0); }
+    transition: box-shadow 220ms var(--ease-smooth), transform 180ms var(--ease-spring), filter 160ms ease; }
+  .app:hover { filter: brightness(1.07) saturate(1.1); transform: translateY(-1.5px) scale(1.02); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 8px 24px rgb(0 122 255 / 0.32); }
+  .app:active { transform: scale(0.96); }
   /* on its page: a ring in the header's colour, then the accent */
   .app[aria-current="page"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent), var(--glow); }
   /* running: a bright green dot with a white rim on the pill's corner */

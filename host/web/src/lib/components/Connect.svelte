@@ -17,7 +17,7 @@
 
 <div class="connect card ios-enter">
   <div class="head">
-    <span class="badge"><Icon name="goggles" size={30} /></span>
+    <span class="badge" class:pulsing={connecting}><Icon name="goggles" size={30} /></span>
     <div class="stack tight">
       <span class="eyebrow">{i18n.t("开始使用", "Get started")}</span>
       <h2>
@@ -142,16 +142,25 @@
 <style>
   .connect { max-width: 620px; margin-inline: auto; width: 100%; padding: 28px; gap: 18px; }
   .head { display: flex; gap: 16px; align-items: center; }
-  .badge { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .badge { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); flex: none; position: relative; transition: transform 240ms var(--ease-spring), box-shadow 240ms ease; }
+  .badge.pulsing::before, .badge.pulsing::after {
+    content: ""; position: absolute; inset: -4px; border-radius: 22px; border: 2px solid var(--accent-2); opacity: 0; pointer-events: none;
+    animation: radarRing 1.8s var(--ease-smooth) infinite;
+  }
+  .badge.pulsing::after { animation-delay: 0.7s; }
+  @keyframes radarRing {
+    0% { transform: scale(0.95); opacity: 0.55; }
+    100% { transform: scale(1.38); opacity: 0; }
+  }
   .tight { gap: 4px; }
   .how { margin: 0; padding-left: 22px; display: grid; gap: 6px; color: var(--muted); }
   .how li::marker { color: var(--accent); font-weight: 700; }
   .stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; color: var(--muted); }
-  .stages li { display: flex; gap: 12px; align-items: center; }
-  .mark { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-grid; place-items: center; flex: none; }
+  .stages li { display: flex; gap: 12px; align-items: center; transition: color 200ms ease, transform 220ms var(--ease-smooth); }
+  .mark { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-grid; place-items: center; flex: none; transition: background-color 220ms ease, border-color 220ms ease, transform 260ms var(--ease-spring); }
   .done { color: var(--ink); }
-  .done .mark { background: var(--ok); border-color: var(--ok); color: var(--surface); }
-  .now { color: var(--ink); font-weight: 620; }
+  .done .mark { background: var(--ok); border-color: var(--ok); color: var(--surface); animation: iosPop 320ms var(--ease-spring) both; }
+  .now { color: var(--ink); font-weight: 620; transform: translateX(3px); }
   .now .mark { border-color: var(--accent); border-top-color: transparent; animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .help { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }

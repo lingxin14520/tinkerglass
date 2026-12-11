@@ -233,8 +233,10 @@
     <button role="tab" aria-selected={tab === "more"} class:active={tab === "more"} onclick={() => (tab = "more")}><Icon name="settings" size={17} /> {i18n.t("更多设置", "More")}</button>
   </div>
 
+  {#key tab}
+  <div class="ios-tab-enter">
   {#if tab === "screen"}
-    <div class="card ios-enter">
+    <div class="card">
       <div class="stack tight">
         <h3>{i18n.t("眼镜画面抓取与实时投屏到电脑", "Goggles Screen Capture & Live View")}</h3>
         <p class="small muted">{i18n.t("可单帧高清截图保存 PNG，或开启持续实时读取将眼镜菜单画面同步投屏到电脑。", "Grab HD PNG snapshots or stream the goggles UI continuously to your PC.")}</p>
@@ -325,6 +327,8 @@
       </div>
     </div>
   {/if}
+  </div>
+  {/key}
 </div>
 
 <style>
@@ -356,18 +360,20 @@
   .mods-list { display: grid; gap: 4px; max-height: 62vh; overflow-y: auto; padding: 6px; border-radius: var(--r);
     background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
   .mod-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px;
-    border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--ink); min-height: 44px; justify-content: flex-start; }
-  .mod-item:hover:not(:disabled) { background: var(--surface-2); border-color: transparent; color: var(--ink); }
-  .mod-item.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent); }
-  .mod-ico { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; flex: none;
-    background: var(--surface-2); color: var(--muted); }
-  .mod-item.active .mod-ico { background: var(--surface); color: var(--accent); }
+    border-radius: 12px; border: 1px solid transparent; background: transparent; color: var(--ink); min-height: 46px; justify-content: flex-start;
+    transition: transform 200ms var(--ease-spring), background-color 180ms ease, border-color 180ms ease, color 160ms ease, box-shadow 200ms var(--ease-smooth); }
+  .mod-item:hover:not(:disabled) { background: var(--surface-2); border-color: transparent; color: var(--ink); transform: translateX(3px); }
+  .mod-item.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent); box-shadow: 0 2px 10px rgb(0 122 255 / 0.10); }
+  .mod-ico { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; flex: none;
+    background: var(--surface-2); color: var(--muted); transition: transform 240ms var(--ease-spring), background-color 180ms ease, color 180ms ease; }
+  .mod-item.active .mod-ico { background: var(--surface); color: var(--accent); transform: scale(1.06); box-shadow: 0 2px 6px rgb(0 122 255 / 0.14); }
   .mod-meta { display: grid; min-width: 0; flex: 1; gap: 1px; }
   .mod-name { font-weight: 640; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mod-ver { font-size: 12px; font-weight: 500; }
-  .unsaved-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+  .unsaved-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; animation: live 2s ease-out infinite; }
   .add-mods { width: 100%; }
   .mods-detail { min-width: 0; }
+  .mods-pane { animation: iosEnter 260ms var(--ease-smooth) both; }
   .mods-pane.hidden { display: none; }
   @media (max-width: 760px) {
     .mods-layout { grid-template-columns: 1fr; }
@@ -378,8 +384,8 @@
   .tabs { display: flex; gap: 4px; box-shadow: inset 0 -1px var(--line); margin-top: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .tabs button { background: none; border: none; border-radius: 10px 10px 0 0; padding: 12px 16px; color: var(--muted); min-height: 46px; position: relative; flex: none; }
   .tabs button:focus-visible { outline-offset: -2px; }
-  .tabs button::after { content: ""; position: absolute; inset: auto 8px 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--grad); transform: scaleX(0); transition: transform 0.2s; }
-  .tabs button:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+  .tabs button::after { content: ""; position: absolute; inset: auto 8px 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--grad); transform: scaleX(0); transition: transform 280ms var(--ease-spring); }
+  .tabs button:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--accent-soft) 60%, transparent); transform: none; }
   .tabs button.active { color: var(--accent); }
   .tabs button.active::after { transform: scaleX(1); }
   .empty { justify-items: center; text-align: center; padding: 32px; }

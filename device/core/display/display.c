@@ -374,6 +374,7 @@ static struct {
     void (*remove)(void *group, void *view);
     void (*invalidate)(void *group, XRect r);
     void (*set_enabled)(void *view, int on);
+    void (*set_opacity)(void *group, int opacity);
 } E;
 static int g_ew_ok = -1;
 /* The mapped frame file of one popup. The worker creates it; popup_remove (UI thread, posted
@@ -408,6 +409,7 @@ static int ew_load(void) {
               S(remove, "CoreGroup__Remove") && S(invalidate, "CoreGroup__InvalidateArea") &&
               S(vmt_group, "__vmt_CoreGroup");
     E.set_enabled = (void (*)(void *, int))dlsym(RTLD_DEFAULT, "CoreGroup_OnSetEnabled");
+    E.set_opacity = (void (*)(void *, int))dlsym(RTLD_DEFAULT, "CoreGroup_OnSetOpacity");
 #undef S
     if (!g_ew_ok) TG_LOG(H, TG_WARN, "popup: UI symbols missing; popups unavailable");
     return g_ew_ok;
@@ -488,9 +490,10 @@ static void popup_apply(void *arg) {
         *(int *)(res + 52) = *(int *)(rb + 20);
         memcpy(res + 56, rb + 4, 8);
         res[65] = 1;
-        /* off the right edge first; slide_step brings it to hd->x */
+        /* off the right edge first; slide_step glides and fades it smoothly to hd->x */
         XRect r = { TG_SCREEN_W, hd->y, TG_SCREEN_W + hd->w, hd->y + hd->h }, local = { 0, 0, hd->w, hd->h };
         E.set_bounds(group, r);
+        if (E.set_opacity) E.set_opacity(group, 0);
         g_pop_at = r;
         g_slide_t0 = mono_ms();
         E.set_bounds(view, local);
@@ -518,13 +521,17 @@ out:
     __atomic_store_n(&g_pop_pending, 0, __ATOMIC_RELEASE);
 }
 
-/* UI thread, every round: move a sliding popup; 1 while it moves. Frames copied meanwhile are
- * invalidated in the group's own coordinates, so they stay right wherever the group is. */
+/* UI thread, every round: move a sliding popup with synced ease-out fade; 1 while it moves.
+ * Frames copied meanwhile are invalidated in the group's own coordinates, so they stay right wherever the group is. */
 static int slide_step(void) {
     if (g_slide_t0 < 0 || !g_pop_group || !g_pop_pm) return 0;
     const tg_popup_hdr *hd = g_pop_pm->map;
     long t = mono_ms() - g_slide_t0;
     int x = slide_x(TG_SCREEN_W, hd->x, t, TG_LIMIT_POPUP_SLIDE_MS);
+    if (E.set_opacity) {
+        int op = slide_x(0, 255, t, TG_LIMIT_POPUP_SLIDE_MS);
+        E.set_opacity(g_pop_group, op < 0 ? 0 : op > 255 ? 255 : op);
+    }
     if (x != g_pop_at.x1) {
         XRect was = g_pop_at, r = { x, hd->y, x + hd->w, hd->y + hd->h };
         E.set_bounds(g_pop_group, r);
@@ -534,7 +541,10 @@ static int slide_step(void) {
         if (gone.x1 < gone.x2) E.invalidate(g_pop_parent, gone);
         E.invalidate(g_pop_group, (XRect){ 0, 0, hd->w, hd->h });
     }
-    if (x == hd->x) g_slide_t0 = -1;
+    if (x == hd->x) {
+        if (E.set_opacity) E.set_opacity(g_pop_group, 255);
+        g_slide_t0 = -1;
+    }
     return 1;
 }
 
