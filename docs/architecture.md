@@ -97,13 +97,10 @@ started it. Which domain a part runs in depends on who started `tgd`:
 | `tinkerglass_hub -Z`, `pcdisplay_bridge -Z` by hand | short-lived | the ADB shell (eyepiece-pc's safety stop) | — | `su` |
 | stock UI | `dji_glasses` | init (`dji.glasses_service=1`) | `dji_services`; `tgd` stops it for a session and starts it again after | same |
 
-Consequences: everything of ours runs in `dji_services`, the stock UI's own domain, so the policy
-DJI wrote for its UI is what our code gets (see the label choices above and the known limits in
-[safety.md](safety.md)). SELinux is permissive for all of it (safety.md, I8): `tgd boot` clears
-the kernel's enforce flag after its boot gates through `/dev/mem` (labelled `device`, which
-`dji_domain` may map), and a host switches goggles that booted stock when its ADB connection
-opens. No stock domain logs a denial on the goggles, so this changes nothing for DJI's services;
-mods need it (e.g. `ptrace` of the camera service). `core.display` and the other libraries
+The modded UI runs in its stock process domain. The host reads the device policy when ADB
+connects. The boot supervisor also reads policy before taking over the stock UI. A mod session
+requires an already-authorized development device. Neither path changes kernel policy.
+`core.display` and the other libraries
 never run as processes of their own: the menu patches EW objects and `core.display` changes the
 GUI plane's blending, both of which only the UI process can do.
 `dji_glasses`' own children (DJI's helpers) may inherit `LD_PRELOAD`; the loader and

@@ -64,6 +64,10 @@ static int root_fd(void) {
     char base[TGC_PATH_MAX]; tgc_path(base,sizeof base,"/data/tinkerglass");
     int parent=open(base,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
     if(parent<0) return -1;
+    struct stat st;
+    if(fstat(parent,&st)<0 || (st.st_uid!=0 && st.st_uid!=geteuid()) || (st.st_mode&0022)){
+        close(parent);return -1;
+    }
     if(mkdirat(parent,"apps",0700)<0 && errno!=EEXIST){ close(parent);return -1; }
     int root=appdir(parent,"apps");close(parent);return root;
 }

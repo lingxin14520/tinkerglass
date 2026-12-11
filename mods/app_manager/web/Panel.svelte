@@ -194,7 +194,7 @@
   </div>
 
   {#if !app.dev}
-    <p class="small muted">{i18n.t("提示：ELF 应用上传与调试日志需要 USB ADB 连接。", "Connect via USB ADB to manage ELF apps.")}</p>
+    <p class="small muted">{i18n.t("原生应用以眼镜进程的权限运行。请只安装来源可信的程序。上传和查看日志需要 USB ADB 连接。", "Native apps run with the goggles process privileges. Install only trusted code. USB ADB is required.")}</p>
   {:else if apps.length === 0}
     <p class="small muted">{i18n.t("当前暂无已安装应用，点击上方「安装/恢复演示应用」或在下方上传 ARM64 ELF 文件。", "No ELF apps installed yet.")}</p>
   {:else}
