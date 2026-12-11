@@ -236,23 +236,31 @@ int ioctl(int fd, int request, ...) {
  * load) in processes where tg_mod_init never ran: dji_glasses' children may
  * inherit LD_PRELOAD. In dji_glasses only reads that return whole input_event
  * records from an evdev node are looked at. */
-static kf_state g_kf;
+#include "touchfilter.h"
+/* Separate event nodes can reuse the same key codes and MT slots. */
+static kf_state g_kf[256];
+static tf_state g_tf[256];
 static unsigned long g_kf_dropped;   /* button events kept from the UI, logged per app */
 static const unsigned g_kf_codes[] = {
     TG_KEY_BACK_CODE, TG_KEY_OK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_LEFT_CODE, TG_KEY_RIGHT_CODE,
+    KEY_ENTER, KEY_KPENTER, KEY_SPACE, KEY_ESC, KEY_BACKSPACE, KEY_BACK,
+    KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN, KEY_VOLUMEUP, KEY_VOLUMEDOWN,
+    BTN_TOUCH, BTN_LEFT,
 };
 
 static int is_evdev(int fd) {
     struct stat st;
-    return fstat(fd, &st) == 0 && S_ISCHR(st.st_mode) && major(st.st_rdev) == INPUT_MAJOR &&
-           minor(st.st_rdev) >= 64;   /* event0.. ; mice/js have lower minors */
+    if (fstat(fd, &st) != 0 || !S_ISCHR(st.st_mode) || major(st.st_rdev) != INPUT_MAJOR) return -1;
+    unsigned node = minor(st.st_rdev);
+    return node >= 64 && node < 320 ? (int)node - 64 : -1;
 }
 
 static ssize_t ui_read(int fd, void *buf, size_t count) {
     for (;;) {
         ssize_t r = (ssize_t)syscall(__NR_read, fd, buf, count);
+        int node;
         if (r <= 0 || !__atomic_load_n(&g_active, __ATOMIC_RELAXED) ||
-            (size_t)r % sizeof(struct input_event) || !is_evdev(fd))
+            (size_t)r % sizeof(struct input_event) || (node = is_evdev(fd)) < 0)
             return r;
         size_t in = (size_t)r / sizeof(struct input_event);
         const int ncodes = (int)(sizeof g_kf_codes / sizeof g_kf_codes[0]);
@@ -272,7 +280,8 @@ static ssize_t ui_read(int fd, void *buf, size_t count) {
                            !__atomic_load_n(&g_hidden_now, __ATOMIC_RELAXED) &&
                            __atomic_load_n(&g_ui_home, __ATOMIC_RELAXED) ? TG_KEY_LEFT_CODE : 0;
         int fired = 0;
-        size_t n = kf_filter(&g_kf, (struct input_event *)buf, in, drop, ndrop, g_kf_codes, ncodes, trigger, &fired);
+        size_t n = kf_filter(&g_kf[node], (struct input_event *)buf, in, drop, ndrop, g_kf_codes, ncodes, trigger, &fired);
+        n = tf_filter(&g_tf[node], (struct input_event *)buf, n, ndrop == ncodes);
         if (fired) __atomic_store_n(&g_console_want, 1, __ATOMIC_RELAXED);
         if (n < in) __atomic_fetch_add(&g_kf_dropped, in - n, __ATOMIC_RELAXED);
         if (n) return (ssize_t)(n * sizeof(struct input_event));

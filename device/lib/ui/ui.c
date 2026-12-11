@@ -113,7 +113,7 @@ static int popup_open(tg_ui *ui) {
         ui->popup_lock = -1;
         return -2;
     }
-    ui->popup_len = sizeof(tg_popup_hdr) + (size_t)POP_W * POP_H * 4;
+    ui->popup_len = sizeof(tg_popup_hdr) + (size_t)ui->pop_w * ui->pop_h * 4;
     /* A crashed holder can leave both its mapping and its acknowledgement behind. */
     char ack[TGC_PATH_MAX];
     tgc_join(ack, sizeof ack, TG_PATH_RUN, TG_FILE_POPUP ".shown");
@@ -124,7 +124,7 @@ static int popup_open(tg_ui *ui) {
     void *m = mmap(NULL, ui->popup_len, PROT_READ | PROT_WRITE, MAP_SHARED, ui->popup_fd, 0);
     if (m == MAP_FAILED) return -1;
     ui->popup_map = m;
-    *ui->popup_map = (tg_popup_hdr){ .magic = TG_POPUP_MAGIC, .x = POP_X, .y = POP_Y, .w = POP_W, .h = POP_H };
+    *ui->popup_map = (tg_popup_hdr){ .magic = TG_POPUP_MAGIC, .x = ui->pop_x, .y = ui->pop_y, .w = ui->pop_w, .h = ui->pop_h };
     ui->popup = 1;
     return 0;
 }
@@ -292,7 +292,7 @@ static void screen_close(tg_ui *ui) {
     }
 }
 
-int tg_ui_present(tg_ui *ui) {
+static int ui_present(tg_ui *ui) {
     if (ui->popup) return popup_present(ui);
     if (!ui->disp) return -1;
     to_nv12(ui->px, ui->nv12);
@@ -412,12 +412,30 @@ static int keys_open(tg_ui *ui) {
     for (int i = 0; i < 3; i++) {
         ui->extra_fd[i] = open_input_by_name(extras[i]);
     }
+    struct input_absinfo ax, ay;
+    if (ui->extra_fd[0] >= 0 && ioctl(ui->extra_fd[0], EVIOCGABS(ABS_MT_POSITION_X), &ax) == 0 &&
+        ioctl(ui->extra_fd[0], EVIOCGABS(ABS_MT_POSITION_Y), &ay) == 0) {
+        ui->pointer.min_x = ax.minimum; ui->pointer.max_x = ax.maximum;
+        ui->pointer.min_y = ay.minimum; ui->pointer.max_y = ay.maximum;
+    } else {
+        /* Do not guess a coordinate range and activate the wrong control. */
+        ui_log(ui, 'I', "motion pointer range unavailable; wheel navigation remains available");
+    }
     return 0;
 }
 
 static void keys_close(tg_ui *ui) {
     for (int i = 0; i < 2; i++) if (ui->key_fd[i] >= 0) { close(ui->key_fd[i]); ui->key_fd[i] = -1; }
     for (int i = 0; i < 3; i++) if (ui->extra_fd[i] >= 0) { close(ui->extra_fd[i]); ui->extra_fd[i] = -1; }
+}
+
+static int motion_confirm(tg_ui *ui, int64_t now) {
+    ui->confirm_due = 0;
+    if (ui->last_confirm && now - ui->last_confirm < 250) return TG_UI_NONE;
+    ui->last_confirm = now;
+    if (!ui->cursor_valid || now - ui->cursor_ms > 750) return TG_UI_OK;
+    ui->click_x = ui->cursor_x; ui->click_y = ui->cursor_y;
+    return TG_UI_POINTER;
 }
 
 int tg_ui_key(tg_ui *ui, int timeout_ms) {
@@ -427,6 +445,10 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
         answer_screencap(ui);
         int64_t now = tgc_mono_ms();
         if (ui->back_down_ms && now - ui->back_down_ms >= 1500) { ui->back_down_ms = 0; return TG_UI_EXIT; }
+        if (ui->confirm_due && now >= ui->confirm_due) {
+            int k = motion_confirm(ui, now);
+            if (k) return k;
+        }
         if (end >= 0 && now >= end) return TG_UI_NONE;
         struct pollfd pf[5];
         int nfds = 0;
@@ -442,6 +464,8 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
             }
         }
         int wait = end >= 0 && end - now < 100 ? (int)(end - now) : 100;
+        if (ui->confirm_due && ui->confirm_due - now < wait) wait = (int)(ui->confirm_due - now);
+        if (wait < 0) wait = 0;
         int r = poll(pf, (nfds_t)nfds, wait);
         if (r < 0 && errno != EINTR) return TG_UI_EXIT;
         if (r <= 0) continue;
@@ -456,7 +480,7 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
             if (!(pf[p].revents & POLLIN)) continue;
             struct input_event ev;
             while (read(pf[p].fd, &ev, sizeof ev) == (ssize_t)sizeof ev) {
-                if (tgc_mono_ms() - ui->opened_ms < 400) continue;   /* the press that opened us */
+                if (slot != 2 && tgc_mono_ms() - ui->opened_ms < 400) continue;   /* the press that opened us */
                 if (slot < 2) {
                     if (ev.type != EV_KEY) continue;
                     for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++) {
@@ -469,27 +493,19 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                         }
                     }
                 } else if (slot == 2) {
-                    /* ext_touch (DJI RC Motion 3 1920x1080 AR pointer + trigger) */
-                    if (ev.type == EV_ABS) {
-                        if (ev.code == ABS_MT_POSITION_X) ui->touch_x = ev.value;
-                        else if (ev.code == ABS_MT_POSITION_Y) ui->touch_y = ev.value;
-                        else if (ev.code == ABS_MT_TRACKING_ID) {
-                            /* Only explicit trigger/button click confirms; ignore hover/drift */
-                            if (ev.value >= 0 && !ui->touch_down) {
-                                ui->touch_down = 1;
-                                if (tgc_mono_ms() - ui->touch_nav_ms >= 350) {
-                                    ui->touch_nav_ms = tgc_mono_ms();
-                                    return TG_UI_OK;
-                                }
-                            } else if (ev.value < 0) {
-                                ui->touch_down = 0;
-                            }
-                        }
-                    } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-                        /* Do not map raw AR laser hover movement to UP/DOWN/LEFT/RIGHT:
-                         * DJI's AR laser pointer drifts when holding the wand and would otherwise
-                         * trigger misaligned navigation or switch options without pressing OK.
-                         * Navigation uses wheel_keys / ext_key / omc_keys cleanly. */
+                    int frame = ui_pointer_feed(&ui->pointer, &ev);
+                    if (!frame) continue;
+                    int x = ui_axis(ui->pointer.x, ui->pointer.min_x, ui->pointer.max_x, TG_UI_W);
+                    int y = ui_axis(ui->pointer.y, ui->pointer.min_y, ui->pointer.max_y, TG_UI_H);
+                    if (x < 0 || y < 0) continue;
+                    int64_t stamp = tgc_mono_ms();
+                    ui->cursor_x = x; ui->cursor_y = y; ui->cursor_valid = 1; ui->cursor_ms = stamp;
+                    if (stamp - ui->cursor_present_ms >= 33) {
+                        tg_ui_present(ui); ui->cursor_present_ms = stamp;
+                    }
+                    if (frame == 2 && stamp - ui->opened_ms >= 400) {
+                        int k = motion_confirm(ui, stamp);
+                        if (k) return k;
                     }
                 } else {
                     /* wheel_keys / ext_key */
@@ -498,8 +514,12 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                     if (ev.code == KEY_DOWN || ev.code == KEY_PAGEDOWN || ev.code == KEY_VOLUMEDOWN) return TG_UI_DOWN;
                     if (ev.code == KEY_LEFT) return TG_UI_LEFT;
                     if (ev.code == KEY_RIGHT) return TG_UI_RIGHT;
-                    if (ev.code == KEY_ENTER || ev.code == KEY_SPACE || ev.code == KEY_KPENTER) return TG_UI_OK;
-                    if (ev.code == KEY_ESC || ev.code == KEY_BACKSPACE || ev.code == KEY_BACK) return TG_UI_BACK;
+                    if ((ev.code == KEY_ENTER || ev.code == KEY_SPACE || ev.code == KEY_KPENTER) && ev.value == 1) {
+                        /* Some remotes emit both a contact and an Enter for one trigger. */
+                        if (!ui->last_confirm || tgc_mono_ms() - ui->last_confirm >= 250)
+                            ui->confirm_due = tgc_mono_ms() + 60;
+                    }
+                    if ((ev.code == KEY_ESC || ev.code == KEY_BACKSPACE || ev.code == KEY_BACK) && ev.value == 1) return TG_UI_BACK;
                 }
             }
         }
@@ -517,7 +537,7 @@ static void lease_give(tg_ui *ui) { (void)ui; }
 static int keys_open(tg_ui *ui) { (void)ui; return 0; }
 static void keys_close(tg_ui *ui) { (void)ui; }
 
-int tg_ui_present(tg_ui *ui) {
+static int ui_present(tg_ui *ui) {
     if (ui->popup) popup_present(ui);
     const char *pat = getenv("TG_UI_DUMP");      /* e.g. /tmp/x/frame-%03d.ppm */
     ui->pushed++;
@@ -546,6 +566,7 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
         char *tok = pos;
         pos = strchr(pos, ',');
         if (pos) *pos++ = 0;
+        if (sscanf(tok, "CLICK:%d:%d", &ui->click_x, &ui->click_y) == 2) return TG_UI_POINTER;
         if (!strcmp(tok, "TIMEOUT") && timeout_ms >= 0) return TG_UI_NONE;
         for (int i = 1; i < 8; i++) if (!strcmp(tok, names[i])) return i;
     }
@@ -553,11 +574,49 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
 }
 #endif
 
+/* The pointer is composited last, above the popup. Restore the canvas afterwards so
+ * moving or closing it cannot leave a cursor baked into the app's next frame. */
+int tg_ui_present(tg_ui *ui) {
+    uint32_t saved[25 * 25];
+    int x = ui->cursor_x - 12, y = ui->cursor_y - 12;
+    int show = ui->cursor_valid && x >= 0 && y >= 0 && x + 25 <= TG_UI_W && y + 25 <= TG_UI_H;
+    if (show) {
+        for (int j = 0; j < 25; j++) for (int i = 0; i < 25; i++) {
+            size_t at = (size_t)(y + j) * TG_UI_W + x + i;
+            saved[j * 25 + i] = ui->px[at];
+            int dx = i - 12, dy = j - 12, d = dx * dx + dy * dy;
+            if (d <= 100 && d >= 36) ui->px[at] = d >= 64 ? 0xff14252fu : 0xffffffffu;
+        }
+    }
+    int rc = ui_present(ui);
+    if (show) for (int j = 0; j < 25; j++)
+        memcpy(ui->px + (size_t)(y + j) * TG_UI_W + x, saved + j * 25, 25 * 4);
+    return rc;
+}
+
+void tg_ui_targets_clear(tg_ui *ui) { ui->ntargets = 0; }
+void tg_ui_target_rect(tg_ui *ui, int area, int index, int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0 || ui->ntargets >= (int)(sizeof ui->targets / sizeof ui->targets[0])) return;
+    ui->targets[ui->ntargets++] = (typeof(ui->targets[0])){ area, index, x, y, w, h };
+}
+int tg_ui_pointer_target(tg_ui *ui, int *area, int *index) {
+    for (int i = ui->ntargets - 1; i >= 0; i--) {
+        const typeof(ui->targets[0]) *t = &ui->targets[i];
+        if (ui->click_x >= t->x && ui->click_x - t->x < t->w && ui->click_y >= t->y && ui->click_y - t->y < t->h) {
+            if (area) *area = t->area;
+            if (index) *index = t->index;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* ---- open / close -------------------------------------------------------- */
 
-static tg_ui *open_common(const char *app, int popup) {
+static tg_ui *open_common(const char *app, int popup, int x, int y, int w, int h) {
     tg_ui *ui = calloc(1, sizeof *ui);
     if (!ui) return NULL;
+    ui->pop_x = x; ui->pop_y = y; ui->pop_w = w; ui->pop_h = h;
     snprintf(ui->app, sizeof ui->app, "%s", app ? app : "ui");
     ui->lease_fd = ui->key_fd[0] = ui->key_fd[1] = ui->popup_fd = ui->popup_lock = -1;
     ui->extra_fd[0] = ui->extra_fd[1] = ui->extra_fd[2] = -1;
@@ -578,7 +637,7 @@ static tg_ui *open_common(const char *app, int popup) {
         int rc = popup_open(ui);
         if (rc == -2) goto fail;
         if (rc == 0) {
-            tg_ui_message(ui, "", NULL);
+            if (popup != 2) tg_ui_message(ui, "", NULL);
             tg_ui_present(ui);
 #ifdef TG_HOST
             int ok = 1;
@@ -591,6 +650,7 @@ static tg_ui *open_common(const char *app, int popup) {
             ui_log(ui, 'W', "core.display did not show the popup: full screen instead");
         }
         popup_close(ui);
+        if (popup == 2) goto fail;
         ui->pushed = 0;
     }
 #ifndef TG_HOST
@@ -609,8 +669,13 @@ fail:
     return NULL;
 }
 
-tg_ui *tg_ui_open(const char *app) { return open_common(app, 0); }
-tg_ui *tg_ui_open_popup(const char *app) { return open_common(app, 1); }
+tg_ui *tg_ui_open(const char *app) { return open_common(app, 0, POP_X, POP_Y, POP_W, POP_H); }
+tg_ui *tg_ui_open_popup(const char *app) { return open_common(app, 1, POP_X, POP_Y, POP_W, POP_H); }
+
+tg_ui *tg_ui_open_popup_at(const char *app, int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x > TG_UI_W - w || y > TG_UI_H - h) return NULL;
+    return open_common(app, 2, x, y, w, h);
+}
 
 void tg_ui_close(tg_ui *ui) {
     if (!ui) return;

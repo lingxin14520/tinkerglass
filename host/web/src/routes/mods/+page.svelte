@@ -15,8 +15,8 @@
   <div class="status-grid">
     <article class="card" id="analog">
       <h3>{i18n.t("5.8 GHz 模拟图传", "5.8 GHz analog FPV")}</h3>
-      <strong>{i18n.t("原厂 ANALOG 入口已加入 0.4.2", "Stock ANALOG entry included in 0.4.2")}</strong>
-      <p>{i18n.t("升级到 0.4.2 并启用模拟图传后，在固件 01.00.1600 的「状态 → 切换」选择 ANALOG 可打开频道工具。实际搜频与画面接收需要已运行的兼容接收服务。该入口已通过主机测试，眼镜实测待完成。", "Upgrade to 0.4.2 and enable Analog to open its channel tool through Status → Switch → ANALOG on firmware 01.00.1600. Scanning and video require a running compatible receiver service. Host tests pass. Validation on goggles is pending.")}</p>
+      <strong>{i18n.t("0.4.3 已内置模拟接收 · Beta", "Built-in analog receiver in 0.4.3 · Beta")}</strong>
+      <p>{i18n.t("升级到 0.4.3 并启用模拟图传后，在 G3 固件 01.00.1600 的「状态 → 切换」选择 ANALOG，会启动内置接收程序和频道工具。本次补回机型图片，并修正遥控光标的点击位置、重复确认和菜单穿透。原厂入口已由用户确认可见；接收画面和遥控交互仍待本版实机验收。", "Upgrade to 0.4.3 and enable Analog on Goggles 3 firmware 01.00.1600. Status → Switch → ANALOG starts the bundled receiver and channel tool. This build restores the aircraft image and fixes pointer hit testing, duplicate confirmation and input leaking behind menus. The user confirmed the stock entry is visible; reception and remote interaction in this build still require device validation.")}</p>
       <a href={resolve("/app")}>{i18n.t("到控制台选择频道工具", "Select the channel tool in the app")}</a>
     </article>
     <article class="card" id="hdzero">

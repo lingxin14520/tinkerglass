@@ -234,3 +234,30 @@ the menu entry and channel app. An absent or unlocked service.lock shows a
 receiver-unavailable message before scan or tune commands are written.
 Host tests cover the stock list, queue failures, build gating and receiver lock.
 **Not validated on physical goggles** in this change.
+
+### G3 0.4.3 receiver and RC Motion integration
+
+The user confirmed that the 0.4.2 stock Status → Switch → ANALOG entry appears on
+Goggles 3. They also reported a missing receiver, a blank aircraft image, and
+Motion cursor loss, misaligned selection and clicks reaching menus behind a popup.
+
+0.4.3 integrates the authored analog source from tinkerglass-org/tinkerglass
+commit 7e2587eadf2feb0ea22d6c304186d0a1d8665ea7, including the receiver supervisor,
+decoder, radio RAM image built from source, stock bitmap binding and digital
+restore path. No vendor firmware or decompiled vendor source is included.
+The firmware/build guards and O4 armed refusals remain enabled. Analog stays Beta;
+only this Beta is included in the release bundle. App Manager remains quarantined.
+
+Motion input is interpreted at SYN_REPORT, scaled using the input device's reported
+axis range, and hit-tested against the visible controls in canvas coordinates.
+Popups replace the hit targets when a modal opens. Stock key/contact filtering
+consumes gestures through release, including repeats after popup closure, while
+preserving stock hover and releases of presses the stock UI had already seen.
+The mod draws its cursor above its own popup and does not grab ext_touch.
+Regression tests cover event framing, popup origin, scrolling, noninteractive rows,
+modal ownership and release handling. These are host tests, not hardware proof.
+
+There are no goggles attached to this build environment. This fork's receiver
+startup, live NTSC/PAL picture, tile rendering, RC Motion cursor after leaving
+Analog, and long-running digital restoration still need device acceptance.
+Do not describe these as flight-tested or fully validated. N3 work is deferred.

@@ -28,6 +28,21 @@
 #define TG_PATH_UI_BINARY "/system/bin/dji_glasses"
 #define TG_PATH_DJI_LIB_DIR "/system/lib64"
 #define TG_PATH_BUILD_PROP "/system/build.prop"
+#define TG_PATH_ANALOG_DIR "/data/tinkerglass/data/analog"
+#define TG_PATH_RADIO_RESET "/sys/class/gpio/gpio0/value"
+#define TG_PATH_RADIO_POWER_1 "/sys/class/gpio/gpio96/value"
+#define TG_PATH_RADIO_POWER_2 "/sys/class/gpio/gpio99/value"
+#define TG_PATH_RADIO_CONSOLE "/dev/ttyS1"
+#define TG_PATH_RADIO_FIRMWARE "/vendor/modem_firmware/sparrow2"
+#define TG_PATH_RADIO_FIRMWARE_SET "/vendor/modem_firmware/sparrow2/za530_pro"
+#define TG_PATH_RADIO_CALIBRATION "/cali/sdr/nvram"
+#define TG_PATH_USB_SYSFS "/sys/bus/usb/devices"
+#define TG_PATH_USB_NODES "/dev/bus/usb"
+#define TG_PATH_NULL_DEVICE "/dev/null"
+#define TG_PATH_BOOT_ID "/proc/sys/kernel/random/boot_id"
+#define TG_PATH_SELF_EXE "/proc/self/exe"
+#define TG_PATH_ION_DEVICE "/dev/ion0"
+#define TG_PATH_DISPLAY_DEVICE "/dev/dji_display"
 #define TG_PATH_SHELL "/system/bin/sh"
 #define TG_PATH_INPUT_DIR "/dev/input"
 #define TG_PATH_DEV_MEM "/dev/mem"
@@ -86,6 +101,8 @@
 
 #define TG_LABEL_ANALOG_AIRCRAFT "ANALOG"
 #define TG_LABEL_ANALOG_BUILD "ro.build.version.incremental=38460"
+#define TG_LABEL_RADIO_AGENT "dji.sdrs_agent_service"
+#define TG_LABEL_RADIO_AGENT_STATUS "init.svc.dji_sdrs_agent"
 #define TG_LABEL_EXEC "u:object_r:dji_services_exec:s0"
 #define TG_LABEL_LIB "u:object_r:vendor_file:s0"
 #define TG_LABEL_FILE "u:object_r:vendor_file:s0"
@@ -153,6 +170,7 @@
 #define TG_LIMIT_LINK_READY_MAX_MS 30000
 #define TG_LIMIT_MENU_ENTRIES 32
 #define TG_LIMIT_POPUP_SLIDE_MS 220
+#define TG_LIMIT_ANALOG_SEARCH_FRESH_MIN 10
 
 #define TG_KEY_BACK_DEV "event0"
 #define TG_KEY_BACK_CODE 158

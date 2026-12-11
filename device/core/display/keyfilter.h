@@ -72,6 +72,7 @@ static inline size_t kf_filter(kf_state *s, struct input_event *ev, size_t n, co
                 if (fired) (*fired)++;
             } else if (kf_watched(e->code, drop, ndrop)) {   /* press or repeat the app takes */
                 keep = 0;
+                kf_set_bit(s->taken, e->code, 1); /* repeats remain ours after the app closes */
             } else if (e->value == 1) {
                 kf_set_down(s, e->code, 1);
             }

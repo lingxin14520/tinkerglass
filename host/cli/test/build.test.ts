@@ -18,6 +18,13 @@ test("--experimental adds them", () => {
   assert.deepEqual(ids(modsForBuild(mods, { experimental: true })), ["core.menu", "background", "osdfont"]);
 });
 
+test("the release carries the analog beta runtime while app manager stays quarantined", () => {
+  const analog = { manifest: { schema: 3, id: "analog", maturity: "beta" } as Manifest };
+  const manager = { manifest: { schema: 3, id: "app_manager", maturity: "alpha" } as Manifest };
+  assert.deepEqual(ids(modsForBuild([analog, manager])), ["analog"]);
+  assert.deepEqual(ids(modsForBuild([analog, manager], { only: ["app_manager"] })), ["app_manager"]);
+});
+
 test("--only=<experimental id> implies it and drops the other optional mods", () => {
   assert.deepEqual(ids(modsForBuild(mods, { only: ["osdfont"] })), ["core.menu", "osdfont"]);
 });

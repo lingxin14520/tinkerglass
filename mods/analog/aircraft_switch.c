@@ -1,7 +1,28 @@
 /*
- * ANALOG row for the stock Select Aircraft list on Goggles 3 01.00.1600.
- * Adapted from tinkerglass-org/tinkerglass 7e2587e, mods/analog/aircraft_switch.c.
- * The row opens the existing channel app through the runtime launch queue.
+ * analog — the ANALOG row in the stock Select Aircraft menu
+ * (Goggles 3, fw 01.00.1600; class map: RE-aircraft-switch.md).
+ *
+ * Select Aircraft is one radio-group item fed by
+ * DuStatusMenuUavSwitchItemMenuDataSource: the group asks it for its tiles
+ * (class vtable slots Size and At) and reports a press through a ref whose
+ * setter, DuStatusMenuUavSwitchDataSource_OnSetToSetUavType(index), would
+ * open the "switch aircraft?" dialog. Three pointers are replaced:
+ *
+ *   vtable Size   stock count + 1
+ *   vtable At     the extra index returns a copy of a stock tile, "ANALOG"
+ *   GOT setter    the extra index asks the analog radio to take over and
+ *                 closes the menus; while analog, another aircraft is
+ *                 committed as the dialog's Switch button does, without
+ *                 the dialog; every other press stays stock
+ *
+ * That vtable belongs to this one list, and all refs to the setter are built
+ * from that one GOT slot, so nothing else in the UI is affected. Before
+ * patching, each pointer must equal the exported symbol expected there.
+ *
+ * This side only writes analog-enter and then menu.cmd in the analog dir, for
+ * the entry worker (entry.c), and closes the stock menus the way a finished
+ * aircraft switch does.
+ *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 #ifndef _GNU_SOURCE
@@ -18,7 +39,11 @@
 #include <unistd.h>
 
 #include "tg.h"
-#include "tg_request.h"
+#include "entry.h"
+#include "playback.h"
+#include "see_through.h"
+#include "record.h"
+#include "stock_ui.h"
 
 TG_MOD("analog");
 
@@ -27,6 +52,11 @@ TG_MOD("analog");
 /* GOT slot of OnSetToSetUavType, relative to the tile class vtable. Relative
  * to a symbol because libew_gls.so is not linked at address 0. */
 #define SET_GOT_FROM_VMT 0x2bb80
+/* GOT slots of DuStatusMenuUavSwitchDataSource_onCommit, the dialog's commit
+ * slot, and of the class onCommit casts its sender to. */
+#define COMMIT_GOT_FROM_VMT 0x2bba8
+#define BOX_GOT_FROM_VMT 0x1a5e8
+
 #define SLOT_SIZE 11
 #define SLOT_AT   12
 
@@ -36,6 +66,14 @@ TG_MOD("analog");
 #define TILE_IDENT 136   /* accessibility id */
 #define TILE_TYPE  144
 #define TILE_TYPE_UAV_SWITCH 0x17
+/* DuStatusMenuUavSwitchDataSource: the current aircraft's row */
+#define UAV_INDEX 0x230
+#define UAV_PENDING 0x234           /* what onCommit switches to */
+#define UAV_DIRECT 0x271            /* set: the stock setter switches without asking */
+/* MxMessageBoxMessageBox: the pressed button; onCommit switches unless it is 0 (Cancel) */
+#define BOX_BUTTON 0xe38
+#define BOX_SWITCH 1
+
 typedef struct { void *obj; void *fn; } slot_t;   /* EW slot, by value */
 
 typedef struct {
@@ -51,21 +89,57 @@ typedef struct {
     void *(*new_obj)(const void *cls, long arg);
     void *(*copy_tile)(void *tile);
     void  (*post)(slot_t slot, void *sender);
+    void  (*set_bitmap)(void *value, void *bitmap);   /* optional: the picture */
+    void **commit_slot;             /* optional, all four: switch without the dialog */
+    void  *commit;
+    void **box_slot;
+    const void *box_class;
 } ew_syms_t;
 
 static const tg_host *H;
-static char g_launch[TG_REQUEST_PATH] = TG_PATH_RUN "/" TG_FILE_LAUNCH;
+static char g_dir[64] = "";        /* the analog radio's command dir */
 static ew_syms_t g_ew;
 static int g_row = -1;              /* index of the ANALOG row last handed to the menu */
 
 /* The hooks also run in host tests, where no loader ever sets H. */
 #define NOTE(lvl, ...) do { if (H) TG_LOG(H, lvl, __VA_ARGS__); } while (0)
 
-/* A completed request closes the menu only after the launch queue accepts it. */
+/* ---- command files ------------------------------------------------------ */
+
+static int write_file(const char *path, const char *text)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    if (fd < 0) return 0;
+    ssize_t len = (ssize_t)strlen(text);
+    int ok = write(fd, text, (size_t)len) == len;
+    close(fd);
+    return ok;
+}
+
+/* analog-enter first: it qualifies the command (the consumer ignores it
+ * when it is older than 5 s). menu.cmd is renamed into place because the
+ * consumer polls it and deletes whatever it finds, even a file that is
+ * still empty. */
 static int request_analog(void)
 {
-    char path[TG_REQUEST_PATH];
-    return tg_request_put(g_launch, "analog", "analog\n", 7, path, sizeof path) == 0;
+    char enter[96], tmp[96], cmd[96];
+    snprintf(enter, sizeof enter, "%s/analog-enter", g_dir);
+    snprintf(tmp, sizeof tmp, "%s/menu.cmd.tmp", g_dir);
+    snprintf(cmd, sizeof cmd, "%s/menu.cmd", g_dir);
+    if (write_file(enter, "1\n") && write_file(tmp, "analog\n") &&
+        rename(tmp, cmd) == 0)
+        return 1;
+    unlink(enter);
+    return 0;
+}
+
+int request_digital(void)
+{
+    char leave[96];
+    snprintf(leave, sizeof leave, "%s/analog-leave", g_dir);
+    if (write_file(leave, "1\n")) return 1;
+    NOTE(TG_WARN, "an aircraft was chosen, but the leave marker cannot be written");
+    return 0;
 }
 
 /* ---- hooks (UI thread) -------------------------------------------------- */
@@ -79,6 +153,8 @@ static void *make_tile(void *ds)
         return NULL;
     void *title = g_ew.new_str(TG_LABEL_ANALOG_AIRCRAFT);
     void *value = g_ew.new_obj(g_ew.value_class, 0);
+    void *icon = value && g_ew.set_bitmap ? stock_ui_icon() : NULL;
+    if (icon) g_ew.set_bitmap(value, icon);
     char *tile = title && value ? g_ew.copy_tile(stock) : NULL;
     if (!tile) return NULL;
     title = g_ew.share_str(title);
@@ -92,6 +168,7 @@ static int hook_size(void *ds)
 {
     int n = g_ew.size(ds);
     if (n <= 0) g_row = -1;
+    stock_ui_row(n > 0 ? n : -1);   /* before the list asks which row is selected */
     return n > 0 ? n + 1 : n;
 }
 
@@ -104,16 +181,53 @@ static void *hook_at(void *ds, int index)
     return tile;                     /* the radio group skips NULL */
 }
 
+/* What the dialog's Switch button posts, with a box that was never shown. */
+static int switch_now(void *self, int index)
+{
+    if (!g_ew.commit || *((uint8_t *)self + UAV_DIRECT)) return 0;
+    char *box = g_ew.new_obj(g_ew.box_class, 0);
+    if (!box) return 0;
+    *(int32_t *)(box + BOX_BUTTON) = BOX_SWITCH;
+    *(int32_t *)((char *)self + UAV_PENDING) = index;
+    g_ew.post((slot_t){ self, g_ew.commit }, box);
+    return 1;
+}
+
 static void hook_set(void *self, int index)
 {
     if (g_row < 0 || index != g_row) {
-        g_ew.set(self, index);
+        /* Another aircraft: while analog, it is committed without the stock
+         * question, and the radio goes digital in that commit (stock_ui.c). */
+        int analog = stock_ui_analog();
+        if (!analog || *(int32_t *)((char *)self + UAV_INDEX) != index) {
+            if (!analog || !switch_now(self, index)) g_ew.set(self, index);
+            if (analog) return;
+        } else {
+            /* Back to the aircraft the UI still has: the stock setter sees
+             * nothing to do, so the menus are closed here. */
+            g_ew.post((slot_t){ self, g_ew.dismiss }, self);
+        }
+        /* Also when the radio is digital as far as we know: the entry worker
+         * (it owns the conf and the heavier writes) consumes the marker. */
+        request_digital();
         return;
     }
+    if (stock_ui_flying()) {
+        NOTE(TG_INFO, "ANALOG refused: the aircraft is armed");
+        stock_ui_refuse();
+        g_ew.post((slot_t){ self, g_ew.dismiss }, self);        /* the picture and the reason, not a menu */
+        return;
+    }
+    /* Written here, not deferred to a thread: analog-enter must be fresh
+     * when the menus close, and the two small writes are over before the
+     * dismiss below is even visible. If they fail, the menu stays open and
+     * nothing pretends the switch happened. */
     if (!request_analog()) {
-        NOTE(TG_WARN, "ANALOG: channel app launch was refused");
+        NOTE(TG_WARN, "ANALOG pressed, but the command files cannot be written");
         return;
     }
+    NOTE(TG_INFO, "ANALOG -> menu.cmd");
+    /* Posted, not called: the pressed row is still on the stack. */
     g_ew.post((slot_t){ self, g_ew.dismiss }, self);
 }
 
@@ -146,6 +260,11 @@ static int install(const ew_syms_t *s)
         return 0;
     }
     g_ew = *s;
+    if (!s->commit_slot || !s->commit || !s->box_slot || !s->box_class ||
+        *s->commit_slot != s->commit || *s->box_slot != s->box_class) {
+        g_ew.commit = NULL;
+        NOTE(TG_INFO, "leaving analog asks first: unexpected commit layout");
+    }
     /* Size last: the list must not grow before At and the setter know the
      * extra row. Without it the other two behave like stock. */
     if (!poke(s->set_slot, (void *)hook_set) ||
@@ -201,9 +320,16 @@ static void resolve(void *h, ew_syms_t *s)
     SYM(new_obj, "EwNewObjectIndirect");
     SYM(copy_tile, "MxBindableMenuItemData_CreateCopy");
     SYM(post, "EwPostSignal");
+    SYM(set_bitmap, "MxBindableMenuItemIndexedImageValue_OnSetBitmap");
+    SYM(box_class, "__vmt_MxMessageBoxMessageBox");
 #undef SYM
-    if (s->ds_vmt)
+    /* The GOT holds the first definition, stock_ui.c's wrapper. */
+    s->commit = dlsym(RTLD_DEFAULT, "DuStatusMenuUavSwitchDataSource_onCommit");
+    if (s->ds_vmt) {
         s->set_slot = (void **)((char *)s->ds_vmt + SET_GOT_FROM_VMT);
+        s->commit_slot = (void **)((char *)s->ds_vmt + COMMIT_GOT_FROM_VMT);
+        s->box_slot = (void **)((char *)s->ds_vmt + BOX_GOT_FROM_VMT);
+    }
 }
 
 /* The loader runs before dji_glasses has loaded libew_gls.so. */
@@ -216,7 +342,12 @@ static void *worker(void *arg)
         if (h) {
             ew_syms_t s;
             resolve(h, &s);
-            install(&s);
+            stock_ui_start(H);
+            if (install(&s)) {
+                record_start(H);
+                playback_start(H, g_dir);
+                see_through_start(H);
+            }
             return NULL;
         }
         usleep(250 * 1000);
@@ -229,6 +360,9 @@ __attribute__((visibility("default")))
 int tg_mod_init(const tg_host *host)
 {
     H = host;
+    snprintf(g_dir, sizeof g_dir, "%s", TG_PATH_ANALOG_DIR);
+    mkdir(g_dir, 0755);   /* best effort; the radio side may have made it, and
+                             a missing dir only means the press does nothing */
 
     char buf[16384];
     int fd = open(TG_PATH_BUILD_PROP, O_RDONLY | O_CLOEXEC);
@@ -249,6 +383,8 @@ int tg_mod_init(const tg_host *host)
     int r = pthread_create(&th, &a, worker, NULL);
     pthread_attr_destroy(&a);
     if (r != 0) TG_LOG(H, TG_ERROR, "off: no worker thread");
+    if (analog_entry_start(host) != 0)   /* consumes the press files */
+        TG_LOG(H, TG_ERROR, "off: no entry thread");
     return 0;   /* everything above only declined; the start stays healthy */
 }
 #endif

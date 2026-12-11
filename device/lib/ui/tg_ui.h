@@ -33,6 +33,7 @@ enum tg_ui_key {
     TG_UI_OK,         /* joystick press */
     TG_UI_BACK,       /* back button click */
     TG_UI_EXIT,       /* back held 1.5 s, or a stop signal: leave the app */
+    TG_UI_POINTER,    /* use tg_ui_pointer_target, never treat an unhit click as OK */
 };
 
 enum tg_ui_font { TG_FONT_BODY, TG_FONT_STRONG, TG_FONT_SMALL, TG_FONT_TITLE, TG_FONT_MONO, TG_FONT_COUNT };
@@ -48,6 +49,7 @@ tg_ui *tg_ui_open(const char *app);
  * canvas starts transparent; tg_ui_pane and tg_ui_message draw the card). Falls back to
  * tg_ui_open's full screen when core.display can't show popups. */
 tg_ui *tg_ui_open_popup(const char *app);
+tg_ui *tg_ui_open_popup_at(const char *app, int x, int y, int w, int h);
 /* Give everything back; the stock GUI shows again. */
 void tg_ui_close(tg_ui *ui);
 
@@ -55,6 +57,12 @@ uint32_t *tg_ui_pixels(tg_ui *ui);                /* canvas, TG_UI_W x TG_UI_H *
 int tg_ui_present(tg_ui *ui);                     /* 0 ok */
 /* Next key, waiting up to timeout_ms (-1 = forever). TG_UI_NONE on timeout. */
 int tg_ui_key(tg_ui *ui, int timeout_ms);
+/* Targets use absolute canvas coordinates, including the popup's origin.
+ * tg_ui_pane registers rail (area 0) and content (area 1); modals replace them.
+ * Custom layouts must reset and register their own visible controls per frame. */
+void tg_ui_targets_clear(tg_ui *ui);
+void tg_ui_target_rect(tg_ui *ui, int area, int index, int x, int y, int w, int h);
+int tg_ui_pointer_target(tg_ui *ui, int *area, int *index);
 
 /* ---- drawing ---------------------------------------------------------- */
 void tg_ui_gradient(tg_ui *ui, uint32_t top, uint32_t bottom);

@@ -1034,6 +1034,20 @@ static int system_key(tg_ui *ui, console_t *c, int i) {
 
 static int handle_key(tg_ui *ui, console_t *c, const frame_t *f, int key) {
     if (key == TG_UI_EXIT) return 1;
+    if (key == TG_UI_POINTER) {
+        int area, index;
+        if (!tg_ui_pointer_target(ui, &area, &index)) return 0;
+        if (area == 0 && c->page < 0 && index >= 0 && index < NTABS) {
+            c->tab = index; c->content = 0;
+            g_jump.ino = 0; g_view_dirty = 1;
+            return 0;
+        }
+        if (area != 1 || index < 0 || index >= f->n || tg_ui_move(&f->it[index], 1, 0, 0) != 0) return 0;
+        c->content = 1;
+        *selection(c) = index;
+        anchor_selection(c, f);
+        key = TG_UI_OK;
+    }
     if (!c->content) {
         int was = c->tab;
         if (key == TG_UI_UP && c->tab > 0) c->tab--;

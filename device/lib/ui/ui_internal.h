@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "tg_ui.h"
+#include "pointer.h"
 
 typedef struct {
     uint8_t *blob;
@@ -31,12 +32,16 @@ struct tg_ui {
     /* buttons + RC Motion 3 (ext_touch / wheel_keys / ext_key) */
     int key_fd[2];
     int extra_fd[3];                 /* 0: ext_touch, 1: wheel_keys, 2: ext_key */
-    int touch_x, touch_y, touch_anchor_x, touch_anchor_y, touch_has_anchor, touch_down;
-    int64_t opened_ms, back_down_ms, touch_nav_ms;
+    ui_pointer pointer;
+    int cursor_x, cursor_y, cursor_valid, click_x, click_y;
+    int64_t opened_ms, back_down_ms, confirm_due, last_confirm, cursor_ms, cursor_present_ms;
+    struct { int area, index, x, y, w, h; } targets[96];
+    int ntargets;
     /* GUI-hide lease */
     int lease_fd;
     /* popup mode: shared frame file and its lock (core.display shows it) */
     int popup, popup_fd, popup_lock;
+    int pop_x, pop_y, pop_w, pop_h;
     tg_popup_hdr *popup_map;
     size_t popup_len;
     /* display */

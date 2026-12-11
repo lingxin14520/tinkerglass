@@ -56,6 +56,13 @@ export interface BuildProto {
   generated: string[];
 }
 
+/** Source-built code for the radio's Cortex-M7, carried as a bundle asset. */
+export interface ImageUnit {
+  src: string;
+  ld: string;
+  max: number;
+}
+
 /** What the mod shows on the goggles' Home, rail and status pills (docs/mods.md, Home). Readings
  *  come from the status file the mod writes in its run dir; without a live one, `idle` shows. */
 export interface HomeDecl {
@@ -98,7 +105,7 @@ interface ManifestFields {
   links?: { source?: string; homepage?: string; issues?: string; companions?: { label: string; url: string }[] };
   default?: boolean;
   capabilities?: string[];
-  build?: { preload?: BuildUnit; bins?: Record<string, BuildUnit>; protos?: BuildProto[] };
+  build?: { preload?: BuildUnit; bins?: Record<string, BuildUnit>; images?: Record<string, ImageUnit>; protos?: BuildProto[] };
   assets?: string[];      // globs relative to the mod directory
   menu?: MenuEntry[];
   config?: Record<string, ConfigField>;
