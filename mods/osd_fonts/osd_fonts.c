@@ -34,6 +34,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,6 +105,7 @@ typedef struct {
 static atlas *g_at;                     /* ATLASES, one set per settings change */
 static const void *g_stock[ATLASES];    /* the stock descriptors, for identity */
 static int g_stock_ready;
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static struct {                         /* the resolved layers, per canvas */
     dpack *text;
@@ -167,10 +169,10 @@ static long long now_ms(void) {
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-static void build_atlas(int i) {
-    if (g_at[i].built) return;
-    g_at[i].built = 1;                  /* tried once per settings change, even if it fails */
-    g_at[i].epoch = g_epoch;
+static void build_atlas(atlas *at, int i) {
+    if (at[i].built) return;
+    at[i].built = 1;                    /* tried once per settings change, even if it fails */
+    at[i].epoch = g_epoch;
 
     const char *name = ATLAS_NAMES[i];
     int canvas = canvas_of(name);
@@ -232,30 +234,30 @@ static void build_atlas(int i) {
         free(rgba);
     }
     if (stream) {
-        ew_bmp *bm = &g_at[i].bmp;
-        g_at[i].stream = stream;
-        g_at[i].mapping[0] = g_at[i].mapping[1] = 0xFFFF;
-        g_at[i].clut[0] = 0;
-        memset(&g_at[i].frame, 0, sizeof g_at[i].frame);
+        ew_bmp *bm = &at[i].bmp;
+        at[i].stream = stream;
+        at[i].mapping[0] = at[i].mapping[1] = 0xFFFF;
+        at[i].clut[0] = 0;
+        memset(&at[i].frame, 0, sizeof at[i].frame);
         bm->magic = 0x626D7064u;
         bm->format = 1;
         bm->frame_w = s->frame_w;
         bm->frame_h = s->frame_h;
         bm->frames = 1;
-        bm->mapping = g_at[i].mapping;
-        bm->frame_res = &g_at[i].frame;
+        bm->mapping = at[i].mapping;
+        bm->frame_res = &at[i].frame;
         bm->pixel1 = stream;
         bm->pixel2 = stream;
-        bm->clut = g_at[i].clut;
+        bm->clut = at[i].clut;
         bm->compressed = 1;
         bm->name = name;
-        g_at[i].entry.lang = 0;
-        g_at[i].entry.style = 0;
-        g_at[i].entry.block = bm;
-        g_at[i].entry.reserved = 0;
-        g_at[i].variant.entries = &g_at[i].entry;
-        g_at[i].variant.count = 1;
-        g_at[i].variant.reserved = 0;
+        at[i].entry.lang = 0;
+        at[i].entry.style = 0;
+        at[i].entry.block = bm;
+        at[i].entry.reserved = 0;
+        at[i].variant.entries = &at[i].entry;
+        at[i].variant.count = 1;
+        at[i].variant.reserved = 0;
         TG_LOG(H, TG_INFO, "%s: %ux%u, %u B stream from %s + %s in %lld ms", name, s->frame_w,
                s->frame_h, (unsigned)stream_len, text_from, icons_from, now_ms() - t0);
     } else {
@@ -273,19 +275,24 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
     if (!real) return 0;
 
     if (__atomic_load_n(&g_enabled, __ATOMIC_ACQUIRE) && res) {
+        const void *variant = NULL;
+        pthread_mutex_lock(&g_mu);
         atlas *at = __atomic_load_n(&g_at, __ATOMIC_ACQUIRE);
-        if (!at) return real(res, vmt);
-        stock_resolve();
-        for (int i = 0; i < ATLASES; i++) {
-            if (!g_stock[i] || g_stock[i] != res) continue;
-            if (at[i].epoch != g_epoch) at[i].built = 0;    /* settings changed since */
-            build_atlas(i);
-            if (at[i].built && at[i].stream) {
-                if (!(++g_served & 7)) TG_LOG(H, TG_INFO, "atlases served: %u", g_served);
-                return real(&at[i].variant, vmt);
+        if (at && __atomic_load_n(&g_enabled, __ATOMIC_ACQUIRE)) {
+            stock_resolve();
+            for (int i = 0; i < ATLASES; i++) {
+                if (!g_stock[i] || g_stock[i] != res) continue;
+                if (at[i].epoch != g_epoch) at[i].built = 0;    /* settings changed since */
+                build_atlas(at, i);
+                if (at[i].built && at[i].stream) {
+                    if (!(++g_served & 7)) TG_LOG(H, TG_INFO, "atlases served: %u", g_served);
+                    variant = &at[i].variant;
+                }
+                break;
             }
-            break;
         }
+        pthread_mutex_unlock(&g_mu);
+        if (variant) return real(variant, vmt);
     }
     return real(res, vmt);
 }
@@ -357,14 +364,16 @@ static void apply_config(void) {
 
     H->cfg_get(NULL, "font", font, sizeof font);
     H->cfg_get(NULL, "icons", icons, sizeof icons);
+    int have_files = H->path(TG_PATH_KIND_FILES, NULL, files, sizeof files) >= 0;
+    int have_data = H->path(TG_PATH_KIND_DATA, NULL, data, sizeof data) >= 0;
+
+    pthread_mutex_lock(&g_mu);
     g_epoch++;
     __atomic_store_n(&g_enabled, 0, __ATOMIC_RELEASE);
     for (int c = 0; c < 2; c++) g_side[c].text = g_side[c].icons = NULL;
 
-    int have_files = H->path(TG_PATH_KIND_FILES, NULL, files, sizeof files) >= 0;
-    int have_data = H->path(TG_PATH_KIND_DATA, NULL, data, sizeof data) >= 0;
-
     if (!strcmp(font, "dji") && !strcmp(icons, "dji")) {
+        pthread_mutex_unlock(&g_mu);
         TG_LOG(H, TG_INFO, "ready: DJI's own OSD atlases (nothing served)");
         return;
     }
@@ -375,22 +384,26 @@ static void apply_config(void) {
                         : resolve("icons", icons, c, have_files ? files : NULL, NULL);
     }
     if (!g_side[0].text && !g_side[0].icons && !g_side[1].text && !g_side[1].icons) {
+        pthread_mutex_unlock(&g_mu);
         TG_LOG(H, TG_WARN, "nothing to serve; DJI's atlases stay");
         return;
     }
     atlas *fresh = calloc(ATLASES, sizeof *fresh);
     if (!fresh) {
+        pthread_mutex_unlock(&g_mu);
         TG_LOG(H, TG_WARN, "out of memory; DJI's atlases stay");
         return;
     }
     /* the previous structs stay allocated: an object built around them may still be drawn */
     __atomic_store_n(&g_at, fresh, __ATOMIC_RELEASE);
     __atomic_store_n(&g_enabled, 1, __ATOMIC_RELEASE);
-    for (int c = 0; c < 2; c++)
-        TG_LOG(H, TG_INFO, "ready: %s canvas: text %s, icons %s",
-               c == CANVAS_BF ? "BF" : "INAV",
-               g_side[c].text ? g_side[c].text->path : "-",
-               g_side[c].icons ? g_side[c].icons->path : "DJI's");
+    const char *bf_t = g_side[CANVAS_BF].text ? g_side[CANVAS_BF].text->path : "-";
+    const char *bf_i = g_side[CANVAS_BF].icons ? g_side[CANVAS_BF].icons->path : "DJI's";
+    const char *in_t = g_side[CANVAS_INAV].text ? g_side[CANVAS_INAV].text->path : "-";
+    const char *in_i = g_side[CANVAS_INAV].icons ? g_side[CANVAS_INAV].icons->path : "DJI's";
+    pthread_mutex_unlock(&g_mu);
+    TG_LOG(H, TG_INFO, "ready: BF canvas: text %s, icons %s", bf_t, bf_i);
+    TG_LOG(H, TG_INFO, "ready: INAV canvas: text %s, icons %s", in_t, in_i);
 }
 
 __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {

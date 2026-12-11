@@ -76,6 +76,7 @@
 #include "slide.h"
 #include "bgsupp.h"
 #include "badge.h"
+#include "safecopy.h"
 
 TG_MOD("core.display");
 
@@ -240,6 +241,7 @@ int ioctl(int fd, int request, ...) {
 /* Separate event nodes can reuse the same key codes and MT slots. */
 static kf_state g_kf[256];
 static tf_state g_tf[256];
+static pthread_mutex_t g_ev_mu = PTHREAD_MUTEX_INITIALIZER;
 static unsigned long g_kf_dropped;   /* button events kept from the UI, logged per app */
 static const unsigned g_kf_codes[] = {
     TG_KEY_BACK_CODE, TG_KEY_OK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_LEFT_CODE, TG_KEY_RIGHT_CODE,
@@ -280,8 +282,10 @@ static ssize_t ui_read(int fd, void *buf, size_t count) {
                            !__atomic_load_n(&g_hidden_now, __ATOMIC_RELAXED) &&
                            __atomic_load_n(&g_ui_home, __ATOMIC_RELAXED) ? TG_KEY_LEFT_CODE : 0;
         int fired = 0;
+        pthread_mutex_lock(&g_ev_mu);
         size_t n = kf_filter(&g_kf[node], (struct input_event *)buf, in, drop, ndrop, g_kf_codes, ncodes, trigger, &fired);
         n = tf_filter(&g_tf[node], (struct input_event *)buf, n, ndrop == ncodes);
+        pthread_mutex_unlock(&g_ev_mu);
         if (fired) __atomic_store_n(&g_console_want, 1, __ATOMIC_RELAXED);
         if (n < in) __atomic_fetch_add(&g_kf_dropped, in - n, __ATOMIC_RELAXED);
         if (n) return (ssize_t)(n * sizeof(struct input_event));
@@ -373,13 +377,15 @@ static struct {
     void (*add)(void *group, void *view, int order);
     void (*remove)(void *group, void *view);
     void (*invalidate)(void *group, XRect r);
+    void (*restack_top)(void *group, void *view);
     void (*set_enabled)(void *view, int on);
     void (*set_opacity)(void *group, int opacity);
 } E;
 static int g_ew_ok = -1;
 /* The mapped frame file of one popup. The worker creates it; popup_remove (UI thread, posted
- * after every apply that uses it) unmaps and frees it. */
-typedef struct { tg_popup_hdr *map; size_t len; int fd; ino_t ino; } popmap;
+ * after every apply that uses it) unmaps and frees it. Validated geometry is cached at map time
+ * so a torn or truncated shared file cannot cause out-of-bounds reads. */
+typedef struct { tg_popup_hdr *map; size_t len; int fd; ino_t ino; int x, y, w, h; } popmap;
 static popmap *g_pm;                         /* worker only */
 static volatile int g_pop_pending;           /* an apply is queued */
 static volatile uint32_t g_pop_have;         /* the frame the bitmap holds (0: none usable) */
@@ -388,6 +394,7 @@ static void *g_pop_view, *g_pop_raw, *g_pop_group, *g_pop_parent;
 static popmap *g_pop_pm;                     /* the popup the view shows */
 static XRect g_pop_at;                       /* where the group is now (root coordinates) */
 static long g_slide_t0 = -1;                 /* monotonic ms the slide-in started; -1: none */
+static int g_pop_op = -1;                    /* last opacity written to g_pop_group */
 static void *g_pop_spare;                    /* a bitmap a failed popup left, for the next of its size */
 static XPoint g_pop_spare_sz;
 
@@ -408,6 +415,7 @@ static int ew_load(void) {
               S(set_bitmap, "ViewsImage_OnSetBitmap") && S(add, "CoreGroup__Add") &&
               S(remove, "CoreGroup__Remove") && S(invalidate, "CoreGroup__InvalidateArea") &&
               S(vmt_group, "__vmt_CoreGroup");
+    E.restack_top = (void (*)(void *, void *))dlsym(RTLD_DEFAULT, "CoreGroup__RestackTop");
     E.set_enabled = (void (*)(void *, int))dlsym(RTLD_DEFAULT, "CoreGroup_OnSetEnabled");
     E.set_opacity = (void (*)(void *, int))dlsym(RTLD_DEFAULT, "CoreGroup_OnSetOpacity");
 #undef S
@@ -430,8 +438,9 @@ static void popup_remove(void *arg) {
         if (g_pop_group && g_pop_parent && g_pop_parent == __atomic_load_n(&g_root, __ATOMIC_RELAXED))
             E.remove(g_pop_parent, g_pop_group);
         g_slide_t0 = -1;
+        g_pop_op = -1;
         /* the group, the view, its ResourcesBitmap and the bitmap are the UI's garbage now */
-        g_pop_group = g_pop_view = g_pop_raw = NULL;
+        g_pop_group = g_pop_view = g_pop_raw = g_pop_parent = NULL;
         g_pop_pm = NULL;
         __atomic_store_n(&g_pop_have, 0, __ATOMIC_RELAXED);
     }
@@ -442,7 +451,12 @@ static void popup_remove(void *arg) {
 
 /* Copy `a` of the frame straight from the frame file into the bitmap (BGRA in memory on both
  * sides). The lock's pixel pointer is the area's first pixel. */
-static int popup_copy(void *raw, const tg_popup_hdr *hd, tg_popup_rect a) {
+static int popup_copy(void *raw, const popmap *pm, tg_popup_rect a) {
+    if (a.x0 < 0) a.x0 = 0;
+    if (a.y0 < 0) a.y0 = 0;
+    if (a.x1 > pm->w) a.x1 = pm->w;
+    if (a.y1 > pm->h) a.y1 = pm->h;
+    if (a.x0 >= a.x1 || a.y0 >= a.y1) return 0;
     XRect area = { a.x0, a.y0, a.x1, a.y1 };
     unsigned char *lk = E.lock_bmp(raw, 0, area, 0, 1);
     if (!lk) return -1;
@@ -450,9 +464,9 @@ static int popup_copy(void *raw, const tg_popup_hdr *hd, tg_popup_rect a) {
     int pitch_x = *(int *)(lk + 8), pitch_y = *(int *)(lk + 12);
     size_t row = (size_t)(a.x1 - a.x0) * 4;
     int ok = px && pitch_x == 4 && pitch_y >= (int)row;
-    const uint32_t *src = tg_popup_pixels((tg_popup_hdr *)hd);
+    const uint32_t *src = tg_popup_pixels(pm->map);
     for (int y = a.y0; ok && y < a.y1; y++)
-        memcpy(px + (size_t)(y - a.y0) * pitch_y, src + (size_t)y * hd->w + a.x0, row);
+        memcpy(px + (size_t)(y - a.y0) * pitch_y, src + (size_t)y * pm->w + a.x0, row);
     E.unlock_bmp(lk);
     return ok ? 0 : -1;
 }
@@ -466,9 +480,15 @@ static void popup_apply(void *arg) {
     uint32_t seq = tg_popup_begin(hd);
     if (!root || ew_load() <= 0 || !seq) goto out;
     if (g_pop_view && g_pop_pm != pm) goto out;   /* not reached: the old popup's remove runs first */
-    tg_popup_rect a = { 0, 0, hd->w, hd->h };
+    if (g_pop_view && g_pop_parent != root) {
+        /* root changed underneath us: rebuild on the live root instead of touching a dead one */
+        g_pop_group = g_pop_view = g_pop_raw = g_pop_parent = NULL;
+        g_slide_t0 = -1;
+        g_pop_op = -1;
+    }
+    tg_popup_rect a = { 0, 0, pm->w, pm->h };
     if (!g_pop_view) {
-        XPoint sz = { hd->w, hd->h }, dl = { 0, 0 };
+        XPoint sz = { pm->w, pm->h }, dl = { 0, 0 };
         void *raw = g_pop_spare && g_pop_spare_sz.x == sz.x && g_pop_spare_sz.y == sz.y ? g_pop_spare
                                                                                          : E.create_bmp(EW_FMT_RGBA, sz, dl, 1);
         if (raw == g_pop_spare) g_pop_spare = NULL;
@@ -477,7 +497,7 @@ static void popup_apply(void *arg) {
         void *group = view ? E.new_obj(E.vmt_group, 0) : NULL;
         /* a failure is not retried for this frame (no log line every 20 ms); no ack, so the app
          * goes full screen */
-        const char *why = !group ? "no bitmap, view or group" : popup_copy(raw, hd, a) < 0 ? "bitmap not writable" : NULL;
+        const char *why = !group ? "no bitmap, view or group" : popup_copy(raw, pm, a) < 0 ? "bitmap not writable" : NULL;
         if (why) {
             TG_LOG(H, TG_WARN, "popup: %s", why);
             if (raw) { g_pop_spare = raw; g_pop_spare_sz = sz; }   /* no call to free one: the next reuses it */
@@ -490,28 +510,28 @@ static void popup_apply(void *arg) {
         *(int *)(res + 52) = *(int *)(rb + 20);
         memcpy(res + 56, rb + 4, 8);
         res[65] = 1;
-        /* off the right edge first; slide_step glides and fades it smoothly to hd->x */
-        XRect r = { TG_SCREEN_W, hd->y, TG_SCREEN_W + hd->w, hd->y + hd->h }, local = { 0, 0, hd->w, hd->h };
+        /* off the right edge first; slide_step glides and fades it smoothly to pm->x */
+        XRect r = { TG_SCREEN_W, pm->y, TG_SCREEN_W + pm->w, pm->y + pm->h }, local = { 0, 0, pm->w, pm->h };
         E.set_bounds(group, r);
-        if (E.set_opacity) E.set_opacity(group, 0);
         g_pop_at = r;
         g_slide_t0 = mono_ms();
+        g_pop_op = 0;
         E.set_bounds(view, local);
         E.set_bitmap(view, res);
         E.add(group, view, 0);
         E.add(root, group, 0);
+        if (E.set_opacity) E.set_opacity(group, 0);
         g_pop_parent = root;
         g_pop_group = group; g_pop_view = view; g_pop_raw = raw; g_pop_pm = pm;
-        TG_LOG(H, TG_INFO, "popup shown (%dx%d at %d,%d)", hd->w, hd->h, hd->x, hd->y);
+        TG_LOG(H, TG_INFO, "popup shown (%dx%d at %d,%d)", pm->w, pm->h, pm->x, pm->y);
         popup_ack(1);
     } else {
         a = tg_popup_area(hd, seq, __atomic_load_n(&g_pop_have, __ATOMIC_RELAXED));
-        if (popup_copy(g_pop_raw, hd, a) < 0) goto out;
+        if (popup_copy(g_pop_raw, pm, a) < 0) goto out;
     }
     /* torn (the app wrote meanwhile): the next frame is copied whole */
     __atomic_store_n(&g_pop_have, tg_popup_end(hd, seq) ? seq : 0, __ATOMIC_RELAXED);
-    { void (*top)(void *, void *) = dlsym(RTLD_DEFAULT, "CoreGroup__RestackTop");
-      if (top) top(g_pop_parent, g_pop_group); }
+    if (E.restack_top && g_pop_parent == root) E.restack_top(g_pop_parent, g_pop_group);
     XRect dirty = { a.x0, a.y0, a.x1, a.y1 };
     E.invalidate(g_pop_group, dirty);
     goto out;
@@ -525,24 +545,26 @@ out:
  * Frames copied meanwhile are invalidated in the group's own coordinates, so they stay right wherever the group is. */
 static int slide_step(void) {
     if (g_slide_t0 < 0 || !g_pop_group || !g_pop_pm) return 0;
-    const tg_popup_hdr *hd = g_pop_pm->map;
+    if (g_pop_parent != __atomic_load_n(&g_root, __ATOMIC_RELAXED)) { g_slide_t0 = -1; return 0; }
+    const popmap *pm = g_pop_pm;
     long t = mono_ms() - g_slide_t0;
-    int x = slide_x(TG_SCREEN_W, hd->x, t, TG_LIMIT_POPUP_SLIDE_MS);
+    int x = slide_x(TG_SCREEN_W, pm->x, t, TG_LIMIT_POPUP_SLIDE_MS);
     if (E.set_opacity) {
         int op = slide_x(0, 255, t, TG_LIMIT_POPUP_SLIDE_MS);
-        E.set_opacity(g_pop_group, op < 0 ? 0 : op > 255 ? 255 : op);
+        if (op < 0) op = 0; else if (op > 255) op = 255;
+        if (op != g_pop_op) { E.set_opacity(g_pop_group, op); g_pop_op = op; }
     }
     if (x != g_pop_at.x1) {
-        XRect was = g_pop_at, r = { x, hd->y, x + hd->w, hd->y + hd->h };
+        XRect was = g_pop_at, r = { x, pm->y, x + pm->w, pm->y + pm->h };
         E.set_bounds(g_pop_group, r);
         g_pop_at = r;
         /* the strip the card left (it only moves left) */
         XRect gone = { r.x2 < was.x1 ? was.x1 : r.x2, r.y1, was.x2, r.y2 };
         if (gone.x1 < gone.x2) E.invalidate(g_pop_parent, gone);
-        E.invalidate(g_pop_group, (XRect){ 0, 0, hd->w, hd->h });
+        E.invalidate(g_pop_group, (XRect){ 0, 0, pm->w, pm->h });
     }
-    if (x == hd->x) {
-        if (E.set_opacity) E.set_opacity(g_pop_group, 255);
+    if (x == pm->x) {
+        if (E.set_opacity && g_pop_op != 255) { E.set_opacity(g_pop_group, 255); g_pop_op = 255; }
         g_slide_t0 = -1;
     }
     return 1;
@@ -566,7 +588,7 @@ static popmap *popup_map(void) {
     }
     popmap *pm = malloc(sizeof *pm);
     if (!pm) { munmap(m, (size_t)st.st_size); close(fd); return NULL; }
-    *pm = (popmap){ m, (size_t)st.st_size, fd, st.st_ino };
+    *pm = (popmap){ m, (size_t)st.st_size, fd, st.st_ino, h.x, h.y, h.w, h.h };
     return pm;
 }
 
@@ -749,8 +771,8 @@ static struct {
     void *vmt_osd, *vmt_dialogs, *vmt_drawer, *vmt_bg, *vmt_gripper, *vmt_osdview;
 } U;
 static int g_u_ok = -1;
-static int readable(const void *p, unsigned long len);
 static void *g_ul_root, *g_ul_osd, *g_ul_dialogs, *g_ul_drawer, *g_ul_bg, *g_ul_osdview;
+static bg_supp g_bgs;
 /* CoreGroup's Focus field: DJI's onCursorKey reads the root's focus at this offset */
 #define EW_GROUP_FOCUS 0x98
 static volatile int g_bg_want;       /* worker: suppress the background (lease with alpha > 0) */
@@ -774,21 +796,28 @@ static int ui_load(void) {
 
 static void *vmt_of(void *obj) { return obj ? *(void **)obj : NULL; }
 
-static void ui_find_layers(void *root) {
-    g_ul_root = root;
-    g_ul_osd = g_ul_dialogs = g_ul_drawer = g_ul_bg = g_ul_osdview = NULL;
+/* Re-scan root's direct children so we never hold a dangling pointer if dji_glasses recreates a layer. */
+static void ui_find_layers(void *root, int log_now) {
+    void *osd = NULL, *dialogs = NULL, *drawer = NULL, *bg = NULL, *osdview = NULL;
     int n = U.count_views(root);
     for (int i = 0; i < n; i++) {
         void *v = U.view_at(root, i), *vmt = vmt_of(v);
-        if (vmt == U.vmt_osd) g_ul_osd = v;
-        else if (vmt == U.vmt_dialogs) g_ul_dialogs = v;
-        else if (vmt == U.vmt_drawer) g_ul_drawer = v;
-        else if (vmt == U.vmt_bg) g_ul_bg = v;
-        else if (vmt && vmt == U.vmt_osdview) g_ul_osdview = v;
+        if (!vmt) continue;
+        if (vmt == U.vmt_osd) osd = v;
+        else if (vmt == U.vmt_dialogs) dialogs = v;
+        else if (vmt == U.vmt_drawer) drawer = v;
+        else if (vmt == U.vmt_bg) bg = v;
+        else if (vmt == U.vmt_osdview) osdview = v;
     }
-    TG_LOG(H, TG_INFO, "UI layers: osd %s, dialogs %s, drawer %s, background %s, osd view %s", g_ul_osd ? "found" : "missing",
-           g_ul_dialogs ? "found" : "missing", g_ul_drawer ? "found" : "missing", g_ul_bg ? "found" : "missing",
-           g_ul_osdview ? "found" : "missing");
+    int changed = root != g_ul_root || osd != g_ul_osd || dialogs != g_ul_dialogs ||
+                  drawer != g_ul_drawer || bg != g_ul_bg || osdview != g_ul_osdview;
+    if (bg != g_ul_bg) g_bgs = (bg_supp){ 0, 0 };
+    g_ul_root = root;
+    g_ul_osd = osd; g_ul_dialogs = dialogs; g_ul_drawer = drawer; g_ul_bg = bg; g_ul_osdview = osdview;
+    if (log_now || changed)
+        TG_LOG(H, TG_INFO, "UI layers: osd %s, dialogs %s, drawer %s, background %s, osd view %s", g_ul_osd ? "found" : "missing",
+               g_ul_dialogs ? "found" : "missing", g_ul_drawer ? "found" : "missing", g_ul_bg ? "found" : "missing",
+               g_ul_osdview ? "found" : "missing");
 }
 
 /* A drawer is open when its container holds a Du* view besides the grippers (the Mx* gesture
@@ -799,7 +828,7 @@ static int drawer_open(void *drawer) {
     int n = U.count_views(drawer);
     for (int i = 0; i < n; i++) {
         void *vmt = vmt_of(U.view_at(drawer, i));
-        if (vmt == U.vmt_gripper) continue;
+        if (!vmt || vmt == U.vmt_gripper) continue;
         int k = 0;
         while (k < nseen && seen[k].vmt != vmt) k++;
         if (k == nseen) {
@@ -819,7 +848,6 @@ static int drawer_open(void *drawer) {
  * (observed: "FocusChanged ... DuBackground::BackgroundLayer" at every suppress and restore), and
  * after one session the UI drew an empty GUI and ignored BACK and OK until it was restarted.
  * Opacity only changes how the layer is drawn (bgsupp.h keeps the UI's own value). */
-static bg_supp g_bgs;
 static int bg_get_opacity(void *ctx) { return U.get_opacity(ctx); }
 static void bg_set_opacity(void *ctx, int v) { U.set_opacity(ctx, v); }
 
@@ -829,7 +857,7 @@ static void ui_tick(void) {
     if (++round % 3) return;
     void *root = __atomic_load_n(&g_root, __ATOMIC_RELAXED);
     if (!root || ui_load() <= 0) return;
-    if (root != g_ul_root) ui_find_layers(root);
+    ui_find_layers(root, root != g_ul_root);
     int busy = (g_ul_osd && !U.get_visible(g_ul_osd)) || (g_ul_dialogs && U.get_visible(g_ul_dialogs)) ||
                (g_ul_drawer && drawer_open(g_ul_drawer));
     __atomic_store_n(&g_ui_busy, busy, __ATOMIC_RELAXED);
@@ -844,28 +872,15 @@ static void ui_tick(void) {
 
 /* ---- screenshot ----------------------------------------------------------- */
 
-/* 1 if [p, p+len) lies inside one readable mapping of this process. */
-static int readable(const void *p, unsigned long len) {
-    unsigned long a = (unsigned long)p;
-    if (a < 4096) return 0;
-    FILE *f = fopen("/proc/self/maps", "re");
-    if (!f) return 0;
-    char line[512];
-    int ok = 0;
-    while (!ok && fgets(line, sizeof line, f)) {
-        unsigned long start, end;
-        char perms[8];
-        if (sscanf(line, "%lx-%lx %7s", &start, &end, perms) == 3 && perms[0] == 'r' && a >= start && a + len <= end) ok = 1;
-    }
-    fclose(f);
-    return ok;
-}
+static safe_copy_ctx g_sc = { { -1, -1 } };   /* worker thread only */
 
 /* Index of the framebuffer whose address appears in the first `words`
- * pointer-sized fields at p, or -1. */
+ * pointer-sized fields at p, or -1. Uses kernel copy_from_user (safe_copy) so
+ * an unmapped or freed frame descriptor returns -1 instead of SIGSEGV. */
 static int match_fb(const void *p, int words, void *fbs[], int n, int *at) {
-    if (!p || !readable(p, (unsigned long)words * sizeof(void *))) return -1;
-    const unsigned long *w = p;
+    unsigned long w[0x330 / sizeof(void *)];
+    if (!p || words <= 0 || words > (int)(sizeof w / sizeof w[0])) return -1;
+    if (safe_copy(&g_sc, w, p, (size_t)words * sizeof(void *)) < 0) return -1;
     for (int k = 0; k < words; k++)
         for (int i = 0; i < n; i++) {
             unsigned long s = (unsigned long)fbs[i];
@@ -883,22 +898,27 @@ static int pick_buffer(void *fbs[], int n) {
     const void *desc = __atomic_load_n(&g_gui_last, __ATOMIC_RELAXED);
     int at = -1, idx = match_fb(desc, 0x330 / (int)sizeof(void *), fbs, n, &at);
     const char *how = "descriptor";
-    if (idx < 0 && desc && readable((const char *)desc + 0x20, sizeof(void *))) {
-        idx = match_fb(*(void *const *)((const char *)desc + 0x20), 32, fbs, n, &at);
-        how = "memory object";
+    if (idx < 0 && desc) {
+        void *memobj = NULL;
+        if (safe_copy(&g_sc, &memobj, (const char *)desc + 0x20, sizeof memobj) == 0) {
+            idx = match_fb(memobj, 32, fbs, n, &at);
+            how = "memory object";
+        }
     }
     if (idx >= 0) {
         if (!g_logged_pick++) TG_LOG(H, TG_INFO, "screencap: last pushed buffer found via the %s (+0x%x)", how, at);
         return idx;
     }
     if (!g_logged_pick++) {
-        const unsigned long *d = desc && readable(desc, 64) ? desc : NULL;
+        unsigned long d[8] = { 0 };
+        int ok = desc && safe_copy(&g_sc, d, desc, sizeof d) == 0;
         TG_LOG(H, TG_WARN, "screencap: pushed buffer unknown (desc %p: %lx %lx %lx %lx %lx %lx %lx %lx; fbs %p %p)",
-               desc, d ? d[0] : 0, d ? d[1] : 0, d ? d[2] : 0, d ? d[3] : 0, d ? d[4] : 0, d ? d[5] : 0,
-               d ? d[6] : 0, d ? d[7] : 0, fbs[0], n > 1 ? fbs[1] : NULL);
+               desc, ok ? d[0] : 0, ok ? d[1] : 0, ok ? d[2] : 0, ok ? d[3] : 0, ok ? d[4] : 0, ok ? d[5] : 0,
+               ok ? d[6] : 0, ok ? d[7] : 0, fbs[0], n > 1 ? fbs[1] : NULL);
     }
     for (int i = 0; i < n; i++) {          /* fallback: the first non-empty buffer */
-        const unsigned long *p = fbs[i];
+        unsigned long p[64];
+        if (safe_copy(&g_sc, p, fbs[i], sizeof p) < 0) continue;
         int blank = 1;
         for (int k = 0; k < 64 && blank; k++) blank = !p[k];
         if (!blank) return i;
@@ -943,11 +963,11 @@ static int write_all(int fd, const void *p, long len) {
     return 0;
 }
 
-/* Box-filter `scale` source rows into one output row. The scanout buffer may
- * be uncached: copy the rows with memcpy (burst reads) before averaging. */
-static void downscale_row(const unsigned char *src, unsigned char *rows, unsigned char *out, int scale) {
+/* Box-filter `scale` source rows into one output row. Uses safe_copy so an unmapped
+ * dmabuf during display transitions returns -1 instead of crashing dji_glasses. */
+static int downscale_row(const unsigned char *src, unsigned char *rows, unsigned char *out, int scale) {
     const int W = TG_SCREEN_W, ow = W / scale, n = scale * scale;
-    memcpy(rows, src, (size_t)W * 4 * (size_t)scale);
+    if (safe_copy(&g_sc, rows, src, (size_t)W * 4 * (size_t)scale) < 0) return -1;
     for (int x = 0; x < ow; x++)
         for (int c = 0; c < 4; c++) {
             unsigned sum = 0;
@@ -955,6 +975,7 @@ static void downscale_row(const unsigned char *src, unsigned char *rows, unsigne
                 for (int dx = 0; dx < scale; dx++) sum += rows[((size_t)dy * W + (size_t)(x * scale + dx)) * 4 + (size_t)c];
             out[(size_t)x * 4 + (size_t)c] = (unsigned char)(sum / (unsigned)n);
         }
+    return 0;
 }
 
 /* A capture that can't be honest gets a reason in screencap.bgra.err instead. */
@@ -990,8 +1011,8 @@ static void screencap(int scale) {
         unsigned char *out = malloc((size_t)ow * 4);
         if (!rows || !out) rc = -1;
         for (int y = 0; !rc && y < oh; y++) {
-            downscale_row((const unsigned char *)fbs[idx] + (size_t)y * scale * TG_SCREEN_W * 4, rows, out, scale);
-            rc = write_all(fd, out, (long)ow * 4);
+            rc = downscale_row((const unsigned char *)fbs[idx] + (size_t)y * scale * TG_SCREEN_W * 4, rows, out, scale);
+            if (!rc) rc = write_all(fd, out, (long)ow * 4);
         }
         free(rows);
         free(out);

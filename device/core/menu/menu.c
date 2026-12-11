@@ -89,6 +89,7 @@ typedef struct {
 
 static slot_t g_slots[MAX_SLOTS];
 static int g_nslots;
+static pthread_mutex_t g_slots_mu = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char g_icon_buf[256 * 256 * 4] __attribute__((aligned(8)));
 static char **g_app_env;
 
@@ -115,8 +116,9 @@ static slot_t *slot_for(const char *id) {
 
 static int api_add(const tg_menu_item *it) {
     if (!it || !it->id || !it->label || !it->on_select) return -1;
+    pthread_mutex_lock(&g_slots_mu);
     slot_t *s = slot_for(it->id);
-    if (!s) return -1;
+    if (!s) { pthread_mutex_unlock(&g_slots_mu); return -1; }
     snprintf(s->label, sizeof s->label, "%s", it->label);
     snprintf(s->subtitle, sizeof s->subtitle, "%s", it->subtitle ? it->subtitle : "");
     snprintf(s->icon, sizeof s->icon, "%s", it->icon_path ? it->icon_path : "");
@@ -126,16 +128,20 @@ static int api_add(const tg_menu_item *it) {
     s->ctx = it->ctx;
     s->priority = it->priority;
     sort_slots();
+    pthread_mutex_unlock(&g_slots_mu);
     return 0;
 }
 
 static int api_remove(const char *id) {
+    pthread_mutex_lock(&g_slots_mu);
     for (int i = 0; i < g_nslots; i++) {
         if (strcmp(g_slots[i].id, id)) continue;
         memmove(&g_slots[i], &g_slots[i + 1], (size_t)(g_nslots - i - 1) * sizeof(slot_t));
         g_nslots--;
+        pthread_mutex_unlock(&g_slots_mu);
         return 0;
     }
+    pthread_mutex_unlock(&g_slots_mu);
     return -1;
 }
 
@@ -267,12 +273,15 @@ static void launch_request(char *line, const char *by) {
     line[strcspn(line, "\r\n")] = 0;
     char *save = NULL, *name = strtok_r(line, " ", &save);
     if (!name) return;
+    static slot_t c;                 /* only this thread launches from requests */
+    int found = 0;
+    pthread_mutex_lock(&g_slots_mu);
     slot_t *s = NULL;
     for (int i = 0; i < g_nslots && !s; i++) if (!strcmp(g_slots[i].id, name)) s = &g_slots[i];
     for (int i = 0; i < g_nslots && !s; i++) if (!strcmp(g_slots[i].mod, name) && g_slots[i].run[0]) s = &g_slots[i];
-    if (!s || !s->run[0]) { TG_LOG(H, TG_WARN, "launch request: no app entry \"%s\"", name); return; }
-    static slot_t c;                 /* only this thread launches from requests */
-    c = *s;
+    if (s && s->run[0]) { c = *s; found = 1; }
+    pthread_mutex_unlock(&g_slots_mu);
+    if (!found) { TG_LOG(H, TG_WARN, "launch request: no app entry \"%s\"", name); return; }
     for (char *a = strtok_r(NULL, " ", &save); a && c.nargs < MAX_ARGS; a = strtok_r(NULL, " ", &save))
         snprintf(c.args[c.nargs++], sizeof c.args[0], "%s", a);
     TG_LOG(H, TG_INFO, "launch request: %s (%d arg%s)", c.id, c.nargs, c.nargs == 1 ? "" : "s");
@@ -422,10 +431,10 @@ static void inject(void *self, void *menudata, int add_stock) {
 __attribute__((visibility("default")))
 void MxBindableAbstractMenu_Reload(void *self) {
     if (!g_orig_reload) g_orig_reload = (reload_fn)dlsym(RTLD_NEXT, "MxBindableAbstractMenu_Reload");
-    if (!g_orig_reload) return;
+    if (!g_orig_reload || !self) return;
     if (!g_more_menu_vmt || *(void **)self != g_more_menu_vmt) { g_orig_reload(self); return; }
     void *menudata = (void *)((unsigned long *)self)[73];
-    if (menudata && g_nslots && g_add_item && g_new_str) {
+    if (menudata && *(void ***)menudata && g_nslots && g_add_item && g_new_str) {
         /* Our entries go above DJI's (Wireless Streaming comes last). The stock Reload clears
          * the list and then adds the data's items in order, so run it on data that reports no
          * items and add ours first, then the stock items. */
