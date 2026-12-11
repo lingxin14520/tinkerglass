@@ -35,6 +35,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node --test tests/*.test.cjs
+      - name: Test application store validation and publication
+        run: cc -Wall -Werror tests/app-store.c -o "$RUNNER_TEMP/app-store" && "$RUNNER_TEMP/app-store" "$(mktemp -d)"
       - name: Generated TypeScript matches the schema and generator
         run: |
           ./tg dev proto --ts-only

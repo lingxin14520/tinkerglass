@@ -10,13 +10,18 @@ static int stage_id(const char *id){
     return strlen(id)==39 && !strncmp(id,".stage-",7) && strspn(id+7,"0123456789abcdef")==32;
 }
 static int appdir(int parent,const char *name){
-    return openat(parent,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    int fd=openat(parent,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    struct stat st;
+    if(fd>=0 && (fstat(fd,&st)<0 || (st.st_uid!=0 && st.st_uid!=geteuid()) || (st.st_mode&0022))){
+        close(fd);errno=EACCES;return -1;
+    }
+    return fd;
 }
 static int safe_file(int dir,const char *name,int flags){
     int fd=openat(dir,name,flags|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC,0600);
     if(fd<0)return -1;
     struct stat st;
-    if(fstat(fd,&st)<0 || !S_ISREG(st.st_mode) || st.st_nlink!=1){close(fd);errno=EINVAL;return -1;}
+    if(fstat(fd,&st)<0 || !S_ISREG(st.st_mode) || st.st_nlink!=1 || (st.st_uid!=0 && st.st_uid!=geteuid()) || (st.st_mode&0022)){close(fd);errno=EINVAL;return -1;}
     return fd;
 }
 static int metadata(int dir,char *buf,size_t cap){
