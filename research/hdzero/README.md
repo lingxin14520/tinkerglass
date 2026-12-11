@@ -20,6 +20,8 @@
 
 ![从合成 720p60 信号解出的末帧](test-card.png)
 
+Linux CI 独立复跑了表中两个模式的全部七种条件。14 组的出帧数和锁定状态都与 Windows 相同。约 20 MHz 限带时，540p60 在两边都得到 12 帧，末帧与基准逐字节一致。720p60 在两边都得到 10 帧，末帧像素摘要在两个平台间有差异，相对各自基准的 RGB 平均绝对差均约为 26.50/255。[Linux 复验记录](https://github.com/lingxin14520/tinkerglass/actions/runs/48725594330)
+
 上图由上游测试卡生成器产生 I/Q 后经 Kepyur 解码得到。RGBX 原始像素的 SHA-256 为 `57496594fdb68eb0d51aeda5f303e131cd54a1c3ca3ce514953fa87f3909759d`。
 
 ## 硬件证据与待测接口
