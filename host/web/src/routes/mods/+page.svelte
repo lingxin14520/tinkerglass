@@ -16,7 +16,7 @@
       "Every mod is built from this project's source and installed from the app. The display and menu services are part of every install.",
     )}
   </p>
-  <ModCatalog {found} />
+  <ModCatalog {found} lang={i18n.lang} />
   <div><a class="btn primary" href={resolve("/app")}>{i18n.t("前往控制台安装", "Install from the app")}</a></div>
 </section>
 
