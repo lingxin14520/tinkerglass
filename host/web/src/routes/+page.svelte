@@ -36,6 +36,7 @@
         <a class="btn primary big" href={resolve("/app")}><Icon name="plug" /> Open the app</a>
         <a class="btn big" href={resolve("/mods")}>{i18n.t("模拟图传、HDZero 与应用管理器", "Analog FPV, HDZero and App Manager")}</a>
       </div>
+      <p><a href={`${resolve("/mods")}#n3-analog`}>{i18n.t("查看 Goggles N3 模拟图传实验适配", "View Goggles N3 experimental analog support")}</a></p>
       <p class="small muted">Works in Chrome or Edge on a computer, and Chrome on Android. Free and
         <a href={REPO_URL}>open source</a>.</p>
     </div>

@@ -5,6 +5,7 @@
   import ModCatalog from "#web/components/ModCatalog.svelte";
 
   const found = import.meta.glob("../../../../../mods/*/mod.json", { eager: true, import: "default" });
+  const n3Source = "https://github.com/LAP87/OpenDJI/blob/abff20b7e24c0e219d2ee7fbb09680f2dbfe99cf";
 </script>
 
 <svelte:head><title>{i18n.brandName} — {i18n.t("模组库", "mods")}</title></svelte:head>
@@ -14,10 +15,21 @@
   <h2>{i18n.t("功能支持状态", "Feature availability")} · {VERSION}</h2>
   <div class="status-grid">
     <article class="card" id="analog">
-      <h3>{i18n.t("5.8 GHz 模拟图传", "5.8 GHz analog FPV")}</h3>
+      <h3>{i18n.t("Goggles 3 · 5.8 GHz 模拟图传", "Goggles 3 · 5.8 GHz analog FPV")}</h3>
       <strong>{i18n.t("原厂 ANALOG 入口已加入 0.4.2", "Stock ANALOG entry included in 0.4.2")}</strong>
       <p>{i18n.t("升级到 0.4.2 并启用模拟图传后，在固件 01.00.1600 的「状态 → 切换」选择 ANALOG 可打开频道工具。实际搜频与画面接收需要已运行的兼容接收服务。该入口已通过主机测试，眼镜实测待完成。", "Upgrade to 0.4.2 and enable Analog to open its channel tool through Status → Switch → ANALOG on firmware 01.00.1600. Scanning and video require a running compatible receiver service. Host tests pass. Validation on goggles is pending.")}</p>
       <a href={resolve("/app")}>{i18n.t("到控制台选择频道工具", "Select the channel tool in the app")}</a>
+    </article>
+    <article class="card" id="n3-analog">
+      <h3>{i18n.t("Goggles N3 · 5.8 GHz 模拟图传", "Goggles N3 · 5.8 GHz analog FPV")}</h3>
+      <strong>{i18n.t("上游实验适配 · 暂未集成安装", "Experimental upstream support · not integrated")}</strong>
+      <p>{i18n.t("OpenDJI 已公布 N3（ZV300）、固件 01.00.0900 的内置模拟接收源码。上游 2026-12-09 实测收到黑白 NTSC 画面，但撕裂明显、未锁定彩色；眼镜内完整显示仍待验证。", "OpenDJI publishes internal analog receiver code for N3 (ZV300), firmware 01.00.0900. Its 2026-12-09 test received monochrome NTSC with heavy tearing and no colour lock. Full presentation inside the goggles remains unverified.")}</p>
+      <p>{i18n.t("目前没有上游正式 Release 安装包，本站尚未集成 N3 安装。现有 0.4.2 设备包仅供 Goggles 3 使用。", "There is no upstream Release package, and this site does not yet install N3 support. The current 0.4.2 device bundle is for Goggles 3 only.")}</p>
+      <div class="stack">
+        <a href={`${n3Source}/README.md`}>{i18n.t("查看 OpenDJI N3 源码与构建说明", "View OpenDJI N3 source and build instructions")}</a>
+        <a href={`${n3Source}/findings/sdr/analog-fm-cvbs-and-ui.md`}>{i18n.t("查看 N3 接收实测与已知限制", "Read N3 reception tests and known limitations")}</a>
+      </div>
+      <p class="small muted">{i18n.t("资料核对日期：", "Sources checked: ")}<time datetime="2026-12-11">2026-12-11</time></p>
     </article>
     <article class="card" id="hdzero">
       <h3>HDZero</h3>
@@ -32,9 +44,9 @@
       <a href="https://github.com/lingxin14520/tinkerglass/releases/tag/g3-v0.4.1">{i18n.t("阅读停用说明", "Read the release notes")}</a>
     </article>
   </div>
-  <h2>{i18n.t("其他已发布模组", "Other released mods")}</h2>
+  <h2>{i18n.t("其他已发布的 Goggles 3 模组", "Other released Goggles 3 mods")}</h2>
   <ModCatalog {found} lang={i18n.lang} />
-  <div><a class="btn primary" href={resolve("/app")}>{i18n.t("前往控制台安装", "Install from the app")}</a></div>
+  <div><a class="btn primary" href={resolve("/app")}>{i18n.t("前往控制台安装 Goggles 3 模组", "Install Goggles 3 mods from the app")}</a></div>
 </section>
 
 <style>

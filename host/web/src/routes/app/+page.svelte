@@ -24,6 +24,7 @@
 
 <section class="wrap stack page">
   <div><a href={resolve("/mods")}>{i18n.t("查看模拟图传、HDZero 与应用管理器的支持状态", "Check support for Analog FPV, HDZero and App Manager")}</a></div>
+  <div><a href={`${resolve("/mods")}#n3-analog`}>{i18n.t("查看 Goggles N3 模拟图传实验适配", "View Goggles N3 experimental analog support")}</a></div>
   {#if app.error && app.screen !== "working"}
     <div class="note bad" role="alert">
       <Icon name="alert" />

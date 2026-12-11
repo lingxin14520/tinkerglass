@@ -51,10 +51,11 @@ test("built site: the service worker precaches the whole build", { skip }, async
   assert.ok(cached.filter((f) => f.startsWith("_app/immutable/")).length >= 10, "the hashed assets");
 });
 
-test("built site: visitors can distinguish the analog channel tool, HDZero research and paused app manager", { skip }, () => {
+test("built site: visitors can distinguish G3 tools, N3 experiments, HDZero research and paused app manager", { skip }, () => {
   const catalog = read("mods/index.html").toString();
   for (const [id, status] of [
     ["analog", "原厂 ANALOG 入口已加入 0.4.2"],
+    ["n3-analog", "上游实验适配 · 暂未集成安装"],
     ["hdzero", "离线研究已完成首轮验证"],
     ["app-manager", "暂停发布 · 等待实机验收"],
   ]) {
