@@ -149,9 +149,6 @@
     "hint": "在原厂机型列表选择 ANALOG",
     "card": true,
     "footer": "模拟图传",
-    "pills": [
-      "picture"
-    ],
     "logs": [
       {
         "label": "模拟图传",
