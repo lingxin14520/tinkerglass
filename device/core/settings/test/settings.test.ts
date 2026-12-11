@@ -132,10 +132,10 @@ function notePixels(ppm: string) {
   const b = readFileSync(ppm);
   const off = b.length - 1920 * 1080 * 3;
   let n = 0;
-  for (let y = 136; y < 206; y++)
-    for (let x = 1300; x < 1554; x++) {
+  for (let y = 246; y < 312; y++)
+    for (let x = 1260; x < 1540; x++) {
       const i = off + (y * 1920 + x) * 3;
-      if (b[i] === 0x00 && b[i + 1] === 0x7a && b[i + 2] === 0xff) n++;
+      if (b[i] === 0x56 && b[i + 1] === 0x74 && b[i + 2] === 0xf5) n++;
     }
   return n;
 }
@@ -166,7 +166,7 @@ test("the note goes when its time is up, without a key; page, selection and valu
   assert.equal(notePixels(join(dir, "f-10.ppm")), 0, "gone after the timeout");
   const before = readFileSync(join(dir, "f-09.ppm")), after = readFileSync(join(dir, "f-10.ppm"));
   const off = before.length - 1920 * 1080 * 3, row = 1920 * 3;
-  assert.ok(before.subarray(off + 230 * row).equals(after.subarray(off + 230 * row)), "the same page below the title line");
+  assert.ok(before.subarray(off + 320 * row).equals(after.subarray(off + 320 * row)), "the same page below the title line");
 });
 
 test("an Apply that cannot be saved shows Not applied in red", () => {
@@ -178,7 +178,7 @@ test("an Apply that cannot be saved shows Not applied in red", () => {
   assert.equal(notePixels(join(dir, "f-09.ppm")), 0, "not the accent");
   const px = pixels(join(dir, "f-09.ppm"));
   let red = 0;
-  for (let y = 136; y < 206; y++) for (let x = 1300; x < 1554; x++) if (px(x, y).join() === "255,59,48") red++;
+  for (let y = 246; y < 312; y++) for (let x = 1260; x < 1540; x++) if (px(x, y).join() === "232,76,96") red++;
   assert.ok(red > 1000, "a red pill");
 });
 
@@ -187,16 +187,16 @@ test("a long title ends before the note and inside the pane", () => {
   const r = root(undefined, bundle(long));
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, `${RAIL},OK,RIGHT,DOWN,DOWN,OK,TIMEOUT,BACK,BACK`, join(dir, "f-%02d.ppm"));
-  const ink = ([red, green, blue]: number[]) => red === 0x1c && green === 0x1c && blue === 0x1e;
+  const ink = ([red, green, blue]: number[]) => red === 0x27 && green === 0x24 && blue === 0x3a;
   const noted = pixels(join(dir, "f-09.ppm"));
-  let pill = 1554;
-  for (let x = 900; x < 1554; x++) if (noted(x, 168).join() === "0,122,255") { pill = x; break; }
+  let pill = 1540;
+  for (let x = 900; x < 1540; x++) if (noted(x, 279).join() === "86,116,245") { pill = x; break; }
   assert.ok(pill < 1500, "the note is there");
-  for (let y = 128; y < 206; y++)
-    for (let x = pill - 20; x < pill; x++) assert.ok(!ink(noted(x, y)), `title at ${x},${y}, the note starts at ${pill}`);
+  for (let y = 246; y < 312; y++)
+    for (let x = pill - 16; x < pill; x++) assert.ok(!ink(noted(x, y)), `title at ${x},${y}, the note starts at ${pill}`);
   const plain = pixels(join(dir, "f-10.ppm"));
-  for (let y = 128; y < 206; y++)
-    for (let x = 1554; x < 1920; x++) assert.ok(!ink(plain(x, y)), `title at ${x},${y}, past the pane`);
+  for (let y = 246; y < 312; y++)
+    for (let x = 1540; x < 1920; x++) assert.ok(!ink(plain(x, y)), `title at ${x},${y}, past the pane`);
 });
 
 test("leaving without a change writes nothing and requests no reload", () => {
@@ -315,7 +315,7 @@ test("System: every action says what it does, and every row is red", () => {
   const dir = mkdtempSync(join(TMP, "frames-"));
   run(r, SYSTEM, join(dir, "f-%02d.ppm"));
   // row 0 has the focus; rows 1 and 2 are the ones that were not red
-  for (const y of [327, 433]) assert.ok(count(lastFrame(dir, "f-"), 700, y, 1500, y + 96, [0xff, 0x3b, 0x30]) > 50, `row at ${y}`);
+  for (const y of [428, 530]) assert.ok(count(lastFrame(dir, "f-"), 746, y, 1534, y + 92, [0xe8, 0x4c, 0x60]) > 50, `row at ${y}`);
 });
 
 test("Stop asks first: Back keeps the mods running, OK stops them", () => {
