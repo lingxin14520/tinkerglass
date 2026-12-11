@@ -134,7 +134,7 @@ int main(int argc,char **argv)
     if(argc>1)return command(argc,argv);
     scan_apps();
 
-    tg_ui *ui = tg_ui_open("app_manager");
+    tg_ui *ui = tg_ui_open_popup("app_manager");
     if (!ui) return 1;
 
     int sel = 0;
@@ -175,6 +175,13 @@ int main(int argc,char **argv)
         tg_ui_present(ui);
 
         int k = tg_ui_key(ui, -1);
+        if (k == TG_UI_POINTER) {
+            int area, index;
+            if (tg_ui_pointer_target(ui, &area, &index) && area == 1 && index >= 0 && index < g_napps) {
+                sel = index;
+                k = TG_UI_OK;
+            }
+        }
         note = NULL;
         note_fail = 0;
         if (k == TG_UI_EXIT || k == TG_UI_BACK) break;
@@ -194,7 +201,7 @@ int main(int argc,char **argv)
             /* Hand display & input cleanly to the child ELF app */
             tg_ui_close(ui);
             int rc = run_elf_app(&chosen);
-            ui = tg_ui_open("app_manager");
+            ui = tg_ui_open_popup("app_manager");
             if (!ui) return 0;
             scan_apps();
             if (rc != 0) { note = "应用异常退出（可在电脑端查看日志）"; note_fail = 1; }

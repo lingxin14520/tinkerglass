@@ -18,9 +18,12 @@ static inline size_t tf_filter(tf_state *s, struct input_event *ev, size_t n, in
             else if (e.value < 0) {
                 keep = s->down[slot];
                 s->down[slot] = s->taken[slot] = 0;
-            } else if (blocked || s->taken[slot]) {
+            } else if (blocked) {
                 keep = 0; s->taken[slot] = 1;
-            } else s->down[slot] = 1;
+            } else {
+                s->taken[slot] = 0;
+                s->down[slot] = 1;
+            }
         } else if (e.type == EV_ABS && slot >= 0 && slot < 32 && s->down[slot] && blocked &&
                    (e.code == ABS_MT_POSITION_X || e.code == ABS_MT_POSITION_Y || e.code == ABS_X || e.code == ABS_Y)) {
             keep = 0; /* no dragging a stock control while our popup has focus */

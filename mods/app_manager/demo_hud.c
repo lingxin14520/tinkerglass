@@ -78,7 +78,7 @@ int main(void)
     printf("demo_hud: started\n");
     fflush(stdout);
 
-    tg_ui *ui = tg_ui_open("demo_hud");
+    tg_ui *ui = tg_ui_open_popup("demo_hud");
     if (!ui) return 1;
 
     const char *last_key = "等待按键（拨动五向摇杆测试）";

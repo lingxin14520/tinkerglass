@@ -331,47 +331,54 @@ static const char *zh_display(const char *s) {
     for (size_t i = 0; i < sizeof dict / sizeof dict[0]; i++) {
         if (!strcmp(s, dict[i].en)) return dict[i].zh;
     }
-    /* Dynamic formatted strings (channels.c, quickbar.c, detail overlay) */
+    /* Dynamic formatted strings (channels.c, quickbar.c, detail overlay): require full match via %n */
     static char zbuf[4][160];
     static unsigned zi;
-    int a = 0, b = 0, c = 0;
+    int a = 0, b = 0, c = 0, end = 0;
     char tail[32];
-    if (sscanf(s, "%d with video  \xc2\xb7  %d found", &a, &b) == 2) {
+    if (sscanf(s, "%d with video  \xc2\xb7  %d found%n", &a, &b, &end) == 2 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "%d 个有画面  ·  共 %d 频点", a, b);
         return o;
     }
-    if (sscanf(s, "%d more  \xc2\xb7  no video", &a) == 1) {
+    end = 0;
+    if (sscanf(s, "%d more  \xc2\xb7  no video%n", &a, &end) == 1 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "其余 %d 个频点  ·  无画面", a);
         return o;
     }
-    if (sscanf(s, "Video  \xc2\xb7  %d dBm", &a) == 1) {
+    end = 0;
+    if (sscanf(s, "Video  \xc2\xb7  %d dBm%n", &a, &end) == 1 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "有画面  ·  %d dBm", a);
         return o;
     }
-    if (sscanf(s, "No video  \xc2\xb7  %d dBm", &a) == 1) {
+    end = 0;
+    if (sscanf(s, "No video  \xc2\xb7  %d dBm%n", &a, &end) == 1 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "无画面  ·  %d dBm", a);
         return o;
     }
-    if (sscanf(s, "All channels  \xc2\xb7  %d s", &a) == 1) {
+    end = 0;
+    if (sscanf(s, "All channels  \xc2\xb7  %d s%n", &a, &end) == 1 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "全频段  ·  %d 秒", a);
         return o;
     }
-    if (sscanf(s, "Common bands  \xc2\xb7  %d s", &a) == 1) {
+    end = 0;
+    if (sscanf(s, "Common bands  \xc2\xb7  %d s%n", &a, &end) == 1 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "常用频段  ·  %d 秒", a);
         return o;
     }
-    if (sscanf(s, "SIGNAL \xc2\xb7 %31s", tail) == 1) {
+    end = 0;
+    if (sscanf(s, "SIGNAL \xc2\xb7 %31s%n", tail, &end) == 1 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "信号 · %s", tail);
         return o;
     }
-    if (sscanf(s, "UP/DOWN  scroll   \xc2\xb7   OK  close   \xc2\xb7   %d-%d of %d", &a, &b, &c) == 3) {
+    end = 0;
+    if (sscanf(s, "UP/DOWN  scroll   \xc2\xb7   OK  close   \xc2\xb7   %d-%d of %d%n", &a, &b, &c, &end) == 3 && end > 0 && !s[end]) {
         char *o = zbuf[zi++ & 3];
         snprintf(o, sizeof zbuf[0], "上下  翻页   ·   确认  关闭   ·   %d-%d / 共 %d 行", a, b, c);
         return o;
