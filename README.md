@@ -9,9 +9,11 @@
 
 ### Mods for the DJI Goggles 3, installed from the browser
 
-## 0.4.1 安全更新
+## 0.4.2 ANALOG 菜单入口
 
-[下载 Windows 桌面版和 Android 安装包](https://github.com/lingxin14520/tinkerglass/releases/tag/g3-v0.4.1)。Windows 版请解压整个便携 ZIP，再运行目录内的 EXE。局域网投屏需使用新版桌面端与 Android 1.1 客户端。在桌面开启接收，将完整配对链接私下复制到手机应用。链接包含临时密钥，停止接收后作废。旧版浏览器发送页和未配对 JPEG 已停用。USB 抓取仍可用。
+[下载 Windows 桌面版和 Android 安装包](https://github.com/lingxin14520/tinkerglass/releases/latest)。Windows 版请解压整个便携 ZIP，再运行目录内的 EXE。局域网投屏需使用新版桌面端与 Android 1.1 客户端。在桌面开启接收，将完整配对链接私下复制到手机应用。链接包含临时密钥，停止接收后作废。旧版浏览器发送页和未配对 JPEG 已停用。USB 抓取仍可用。
+
+0.4.2 为固件 01.00.1600 加入原厂「状态 → 切换 → ANALOG」入口，选择后打开频道工具。实际搜频与视频接收需要已运行的兼容接收服务；缺少服务时会显示提示。入口已通过主机测试与 ARM64 构建，实机显示仍待验证。
 
 连接和启动只读取设备现有 SELinux 状态。受保护设备可查看状态，不能启动要求开发设备策略的模组。软件不会修改内核内存。应用管理器不包含在 Tinkerglass 正式安装包中。恢复发布前仍需通过实机安装、更新、卸载和启动验证。
 

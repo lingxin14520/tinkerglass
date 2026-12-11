@@ -76,7 +76,7 @@
         <Icon name="plug" /> {connecting ? i18n.t("连接中…", "Connecting…") : i18n.t("连接设备", "Connect")}
       </button>
     {/if}
-    <a class="ghost" href="https://github.com/lingxin14520/tinkerglass/releases/tag/g3-v0.4.1" target="_blank" rel="noopener noreferrer">{i18n.t("桌面与手机客户端下载", "Desktop and Android downloads")}</a>
+    <a class="ghost" href="https://github.com/lingxin14520/tinkerglass/releases/latest" target="_blank" rel="noopener noreferrer">{i18n.t("桌面与手机客户端下载", "Desktop and Android downloads")}</a>
     {#if !mobile && !connecting}
       <a class="ghost zadig-btn" href="https://zadig.akeo.ie/" target="_blank" rel="noopener noreferrer"><Icon name="download" size={16} /> {i18n.t("从 Zadig 官网下载 WinUSB 工具", "Download Zadig from its official website")}</a>
     {/if}
