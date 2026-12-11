@@ -81,9 +81,9 @@
       }
       const hasUpdate = from !== to || changedMods.length > 0;
       const notes = [
-        i18n.t("模拟图传（5.8G）搜频/换频界面升级为 iOS 极简白中文版，菜单更名为「模拟图传」", "Analog FPV channel UI redesigned in iOS white + Chinese"),
-        i18n.t("眼镜端穿越摇杆 3 零误触优化，支持全中文子菜单与子选项", "Zero-drift RC Motion 3 navigation & full Chinese goggles UI"),
-        i18n.t("OSD 字体内置 5 款精选开源字体一键刷入，修复自定义上传", "5 built-in OSD preset fonts + fixed custom font upload"),
+        i18n.t("新增 G3 原生 ELF 应用管理器与「G3 硬件实时仪表盘」实机演示应用（支持安装/更新/卸载与电脑端调试日志）", "New G3 Native ELF App Manager & Demo HUD app"),
+        i18n.t("合入上游三大升级：主界面摇杆向左一键开菜单（#98）、图传中保留「更多」入口（#101）、蜂鸣器全局音量/静音（#100）", "Upstream PR #98 joystick-left menu, #101 liveview menu, #100 global buzzer sounds"),
+        i18n.t("模拟图传（5.8G）修复切换机型 ANALOG 入口，配备全新 iOS 极简白中文搜频界面", "Analog FPV 5.8G with iOS white Chinese channels UI & Select Aircraft ANALOG"),
       ];
       if (!hasUpdate) {
         checkedInfo = null;

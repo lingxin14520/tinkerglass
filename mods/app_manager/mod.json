@@ -1,0 +1,37 @@
+{
+  "schema": 3,
+  "sdk": "^1.0.0",
+  "id": "app_manager",
+  "name": "应用管理器",
+  "version": "1.0.0",
+  "summary": "G3 原生 ELF 应用管理器：在眼镜端用五向摇杆浏览、启动、退出与卸载独立 ARM64 应用。",
+  "description": "复用了 iOS 极简白 tg_ui 界面，统一管理安装在 /data/tinkerglass/apps/ 下的原生 ARM64 ELF 应用。可在电脑控制台一键上传安装、更新、卸载与查看运行日志，内置「G3 硬件实时仪表盘」演示应用供实机验证。",
+  "authors": [{ "name": "lingxin14520" }],
+  "license": "AGPL-3.0-or-later",
+  "platforms": { "zv902": "1.0.1600" },
+  "default": true,
+  "maturity": "stable",
+  "capabilities": [
+    "在眼镜「更多」菜单新增中文「应用管理器」入口",
+    "通过五向摇杆与穿越摇杆 3 启动、退出与卸载独立 ELF 应用",
+    "内置「G3 硬件实时仪表盘」原生 ELF 演示应用",
+    "支持电脑控制台上传安装、更新、卸载及日志调试"
+  ],
+  "build": {
+    "bins": {
+      "app_manager": { "src": ["app_manager.c"], "use": ["ui"] },
+      "demo_hud": { "src": ["demo_hud.c"], "use": ["ui"] }
+    }
+  },
+  "menu": [
+    {
+      "label": "应用管理器",
+      "subtitle": "启动、管理与卸载原生 ELF 应用",
+      "run": "app_manager",
+      "priority": 180
+    }
+  ],
+  "web": {
+    "panel": "web/Panel.svelte"
+  }
+}
