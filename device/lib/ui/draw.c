@@ -10,22 +10,52 @@
 
 #include "ui_internal.h"
 
-/* ---- palette (iOS Clean White theme) ----------------------------------- */
-#define C_BG_TOP     0xfff2f2f7u
-#define C_BG_BOTTOM  0xffe8eaf0u
-#define C_LINE       0x1c000000u
-#define C_TEXT       0xff1c1c1eu
-#define C_MUTED      0xff636366u
-#define C_ACCENT     0xff007affu
+/* ---- palette (Dreamy DeepSeek Whale Starry Pearl theme) ---------------- */
+#define C_BG_TOP     0xfff5f3fcu
+#define C_BG_BOTTOM  0xffe9e6f6u
+#define C_LINE       0x225a5288u
+#define C_TEXT       0xff27243au
+#define C_MUTED      0xff6c6884u
+#define C_ACCENT     0xff5674f5u
 #define C_ACCENT_INK 0xffffffffu
-#define C_MARK_END   0xff34aadcu
-#define C_OFF        0xffd1d1d6u
-#define C_DANGER     0xffff3b30u
-#define C_FAIL       0xffff3b30u
+#define C_MARK_END   0xff7c9cffu
+#define C_OFF        0xffddd8ecu
+#define C_DANGER     0xffe84c60u
+#define C_FAIL       0xffe84c60u
+#define C_GOLD       0xffd7bc8eu
+#define C_LAV_EDGE   0xffcfc8e8u
+#define C_PEARL_BG   0xfff9f7ffu
 
-/* ---- fonts ------------------------------------------------------------- */
+/* ---- fonts & embedded whale arch portrait ------------------------------ */
 
 static const char *const FONT_FILES[TG_FONT_COUNT] = { "body.tgf", "strong.tgf", "small.tgf", "title.tgf", "mono.tgf" };
+
+static struct { uint16_t *rgb565; int w, h; } g_whale;
+
+static void whale_load(const char *dir) {
+    if (g_whale.rgb565) return;
+    char p[512];
+    snprintf(p, sizeof p, "%s/whale.tgi", dir);
+    FILE *fp = fopen(p, "rb");
+    if (!fp) return;
+    uint8_t hdr[8];
+    if (fread(hdr, 1, 8, fp) != 8 || memcmp(hdr, "TGI1", 4)) { fclose(fp); return; }
+    int w = hdr[4] | hdr[5] << 8, h = hdr[6] | hdr[7] << 8;
+    if (w < 8 || h < 8 || w > 512 || h > 1024) { fclose(fp); return; }
+    size_t n = (size_t)w * (size_t)h * 2;
+    uint16_t *buf = malloc(n);
+    if (!buf || fread(buf, 1, n, fp) != n) { free(buf); fclose(fp); return; }
+    fclose(fp);
+    g_whale.rgb565 = buf;
+    g_whale.w = w;
+    g_whale.h = h;
+}
+
+static void whale_free(void) {
+    free(g_whale.rgb565);
+    g_whale.rgb565 = NULL;
+    g_whale.w = g_whale.h = 0;
+}
 
 static int load_font(ui_font *f, const char *path) {
     FILE *fp = fopen(path, "rb");
@@ -54,11 +84,13 @@ int ui_fonts_load(tg_ui *ui, const char *dir) {
         snprintf(p, sizeof p, "%s/%s", dir, FONT_FILES[i]);
         if (load_font(&ui->font[i], p) < 0) { ui_log(ui, 'E', "font %s missing or invalid", p); return -1; }
     }
+    whale_load(dir);
     return 0;
 }
 
 void ui_fonts_free(tg_ui *ui) {
     for (int i = 0; i < TG_FONT_COUNT; i++) { free(ui->font[i].blob); ui->font[i].blob = NULL; }
+    whale_free();
 }
 
 typedef struct { uint16_t w, h; int16_t xo, yo; uint16_t adv; uint32_t off; } glyph_t;
@@ -488,9 +520,9 @@ static void brand_mark(tg_ui *ui, int x, int y, int size) {
 #define PANEL_X 400
 #define PANEL_W 1120
 
-/* popup card: crisp iOS pure white card with soft hairline border */
-#define C_CARD       0xffffffffu
-#define C_CARD_EDGE  0xffd1d1d6u
+/* popup card: dreamy pearl-white card with lavender-gold border */
+#define C_CARD       0xfffaf8ffu
+#define C_CARD_EDGE  0xffcfc8e8u
 
 void tg_ui_message(tg_ui *ui, const char *title, const char *text) {
     tg_ui_targets_clear(ui);
@@ -515,18 +547,18 @@ void tg_ui_message(tg_ui *ui, const char *title, const char *text) {
 static int toggle(tg_ui *ui, int x_end, int y, int on) {
     int x = x_end - SWITCH_W;
     if (on) {
-        tg_ui_rect(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 0xff34c759u);
+        tg_ui_rect(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 0xff8b7ee8u);
         tg_ui_rect(ui, x + 48, y + 4, 40, 40, 20, 0xffffffffu);
     } else {
         tg_ui_rect(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, C_OFF);
-        tg_ui_outline(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 2, 0xffc7c7ccu);
+        tg_ui_outline(ui, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, 2, 0xffc6c0dau);
         tg_ui_rect(ui, x + 5, y + 5, 38, 38, 19, 0xffffffffu);
     }
     int ww = tg_ui_text_width(ui, TG_FONT_STRONG, "关");
     const char *w = on ? "开" : "关";
     int lh = tg_ui_line_height(ui, TG_FONT_STRONG);
     tg_ui_text(ui, TG_FONT_STRONG, x - 20 - tg_ui_text_width(ui, TG_FONT_STRONG, w), y + (SWITCH_H - lh) / 2 + 2, w,
-               on ? 0xff1f8a3cu : C_MUTED);
+               on ? 0xff5a6ef0u : C_MUTED);
     return SWITCH_W + 20 + ww;
 }
 
@@ -552,18 +584,19 @@ static void dot(tg_ui *ui, int x, int y, uint32_t c) { tg_ui_rect(ui, x, y, 20, 
 
 /* ---- the two-pane screen ----------------------------------------------- */
 
-#define PAD 26
-#define RAIL_W 300
-#define PANE_GAP 24
-#define TAB_H 100
+#define PAD 24
+#define RAIL_W 340
+#define PANE_GAP 20
+#define TITLE_H 54
+#define TABBAR_H 70
 #define TAB_GAP 10
-#define P_ROW 96
+#define P_ROW 92
 #define P_ROW_GAP 10
-#define P_HERO 152
+#define P_HERO 148
 #define P_HERO_GAP 12
-#define P_HEAD 40
+#define P_HEAD 38
 #define P_HEAD_GAP 6
-#define P_LIVE 48
+#define P_LIVE 46
 #define P_LIVE_GAP 6
 #define P_SLIM 36
 #define P_SLIM_GAP 2
@@ -571,16 +604,16 @@ static void dot(tg_ui *ui, int x, int y, uint32_t c) { tg_ui_rect(ui, x, y, 20, 
 #define P_ALERT_GAP 3
 #define P_NOTE 30
 #define P_STRIP 52
-#define P_STRIP_GAP 14
-#define P_BAR 84
+#define P_STRIP_GAP 12
+#define P_BAR 80
 
-#define C_RAIL        0xfff2f2f7u
+#define C_RAIL        0xfff3f0fbu
 #define C_RAIL_ROW    0xffffffffu
-#define C_PANE_TILE   0xfff7f7fau
-#define C_PANE_SEL    0xffe8f2ffu
-#define C_PANE_CHIP   0xffeef0f5u
-#define C_ACCENT_DEEP 0xffe5f1ffu
-#define C_SCRIM       0x55000000u
+#define C_PANE_TILE   0xfff7f6fdu
+#define C_PANE_SEL    0xffe9eeffu
+#define C_PANE_CHIP   0xffefeef8u
+#define C_ACCENT_DEEP 0xffe8ecffu
+#define C_SCRIM       0x58181430u
 
 typedef struct { int x, y, w, h; } pb;
 
@@ -609,64 +642,171 @@ static void chip(tg_ui *ui, int x, int y, int w, const char *text, uint32_t fg, 
     text_fit(ui, TG_FONT_SMALL, x + 11, y + 3, text, w - 22, fg);
 }
 
+/* Delicate 4-point champagne-gold star sparkle */
+static void draw_sparkle(tg_ui *ui, int cx, int cy, int r, uint32_t col) {
+    for (int d = -r; d <= r; d++) {
+        unsigned cov = (unsigned)(255 * (r + 1 - abs(d)) / (r + 1));
+        if (cx + d >= 0 && cx + d < TG_UI_W && cy >= 0 && cy < TG_UI_H)
+            blend(&ui->px[(size_t)cy * TG_UI_W + cx + d], col, cov);
+        if (cy + d >= 0 && cy + d < TG_UI_H && cx >= 0 && cx < TG_UI_W)
+            blend(&ui->px[(size_t)(cy + d) * TG_UI_W + cx], col, cov);
+    }
+    tg_ui_rect(ui, cx - 2, cy - 2, 5, 5, 2, col);
+}
+
+/* Smooth bilinear sample of RGB565 whale.tgi at fixed-point (fx, fy) in 8.8 format */
+static uint32_t whale_sample(int fx, int fy) {
+    int x0 = fx >> 8, y0 = fy >> 8;
+    int tx = fx & 255, ty = fy & 255;
+    if (x0 < 0) { x0 = 0; tx = 0; }
+    if (y0 < 0) { y0 = 0; ty = 0; }
+    int x1 = x0 + 1 < g_whale.w ? x0 + 1 : g_whale.w - 1;
+    int y1 = y0 + 1 < g_whale.h ? y0 + 1 : g_whale.h - 1;
+    uint16_t p00 = g_whale.rgb565[y0 * g_whale.w + x0];
+    uint16_t p10 = g_whale.rgb565[y0 * g_whale.w + x1];
+    uint16_t p01 = g_whale.rgb565[y1 * g_whale.w + x0];
+    uint16_t p11 = g_whale.rgb565[y1 * g_whale.w + x1];
+    unsigned r00 = ((p00 >> 11) & 31) * 255 / 31, g00 = ((p00 >> 5) & 63) * 255 / 63, b00 = (p00 & 31) * 255 / 31;
+    unsigned r10 = ((p10 >> 11) & 31) * 255 / 31, g10 = ((p10 >> 5) & 63) * 255 / 63, b10 = (p10 & 31) * 255 / 31;
+    unsigned r01 = ((p01 >> 11) & 31) * 255 / 31, g01 = ((p01 >> 5) & 63) * 255 / 63, b01 = (p01 & 31) * 255 / 31;
+    unsigned r11 = ((p11 >> 11) & 31) * 255 / 31, g11 = ((p11 >> 5) & 63) * 255 / 63, b11 = (p11 & 31) * 255 / 31;
+    unsigned itx = (unsigned)(256 - tx), ity = (unsigned)(256 - ty);
+    unsigned r = ((r00 * itx + r10 * (unsigned)tx) * ity + (r01 * itx + r11 * (unsigned)tx) * (unsigned)ty) >> 16;
+    unsigned g = ((g00 * itx + g10 * (unsigned)tx) * ity + (g01 * itx + g11 * (unsigned)tx) * (unsigned)ty) >> 16;
+    unsigned b = ((b00 * itx + b10 * (unsigned)tx) * ity + (b01 * itx + b11 * (unsigned)tx) * (unsigned)ty) >> 16;
+    return 0xff000000u | (r << 16) | (g << 8) | b;
+}
+
+/* Arched starry showcase portrait of DeepSeek 大肥鱼 with gold-pearl double filigree frame */
+static void draw_whale_arch(tg_ui *ui, pb r) {
+    float cx = r.x + r.w * 0.5f;
+    float arch_r = r.w * 0.5f;
+    float arch_cy = r.y + arch_r;
+    int bot_r = 22;
+    int x0 = r.x < 0 ? 0 : r.x, y0 = r.y < 0 ? 0 : r.y;
+    int x1 = r.x + r.w > TG_UI_W ? TG_UI_W : r.x + r.w;
+    int y1 = r.y + r.h > TG_UI_H ? TG_UI_H : r.y + r.h;
+
+    for (int py = y0; py < y1; py++) {
+        uint32_t *row = ui->px + (size_t)py * TG_UI_W;
+        int sy = g_whale.h > 1 ? (int)((int64_t)(py - r.y) * ((g_whale.h - 1) << 8) / (r.h - 1)) : 0;
+        for (int px = x0; px < x1; px++) {
+            float dx = px + 0.5f - cx, dy = py + 0.5f - arch_cy;
+            float dist_edge;
+            if (py + 0.5f < arch_cy) {
+                dist_edge = arch_r - sqrtf(dx * dx + dy * dy);
+            } else {
+                unsigned ccov = (py >= r.y + r.h - bot_r && (px < r.x + bot_r || px >= r.x + r.w - bot_r))
+                              ? corner_cov(px, py, r.x, r.y, r.w, r.h, bot_r) : 255;
+                if (!ccov) continue;
+                float ex = (px + 0.5f - r.x) < (r.x + r.w - (px + 0.5f)) ? (px + 0.5f - r.x) : (r.x + r.w - (px + 0.5f));
+                float ey = (r.y + r.h) - (py + 0.5f);
+                dist_edge = ex < ey ? ex : ey;
+                if (ccov < 255) dist_edge = ccov / 255.0f;
+            }
+            if (dist_edge <= -0.5f) continue;
+            unsigned cov = dist_edge >= 0.5f ? 255u : (unsigned)((dist_edge + 0.5f) * 255.0f);
+            uint32_t col;
+            if (dist_edge < 3.2f) {
+                col = C_GOLD;
+            } else if (dist_edge < 5.5f) {
+                col = 0xfffdfbffu;
+            } else if (g_whale.rgb565) {
+                int sx = g_whale.w > 1 ? (int)((int64_t)(px - r.x) * ((g_whale.w - 1) << 8) / (r.w - 1)) : 0;
+                col = whale_sample(sx, sy);
+            } else {
+                unsigned t = (unsigned)((py - r.y) * 255 / (r.h > 1 ? r.h - 1 : 1));
+                col = 0xff000000u | ((28 + t / 4) << 16) | ((42 + t / 3) << 8) | (96 + t / 2);
+            }
+            blend(&row[px], col, cov);
+        }
+    }
+    draw_sparkle(ui, r.x + 14, r.y + 18, 9, C_GOLD);
+    draw_sparkle(ui, r.x + r.w - 16, r.y + 22, 8, C_GOLD);
+}
+
 static void draw_tab(tg_ui *ui, const tg_ui_tab *t, pb r, int active, int rail_focus, int dim) {
     uint32_t bg, fg;
-    if (dim && active) { bg = 0xff12262au; fg = 0xff6fb3adu; }
-    else if (dim) { bg = C_RAIL_ROW; fg = 0xff657678u; }
+    if (dim && active) { bg = 0xffeae8f8u; fg = 0xff7a74a8u; }
+    else if (dim) { bg = 0x00ffffffu; fg = 0xff9a96b4u; }
     else if (active && rail_focus) { bg = C_ACCENT; fg = C_ACCENT_INK; }
     else if (active) { bg = C_ACCENT_DEEP; fg = C_ACCENT; }
-    else { bg = C_RAIL_ROW; fg = C_MUTED; }
-    tg_ui_rect(ui, r.x, r.y, r.w, r.h, 20, bg);
-    if (active && rail_focus && !dim) tg_ui_outline(ui, r.x - 2, r.y - 2, r.w + 4, r.h + 4, 22, 2, C_ACCENT);
-    else if (!active) tg_ui_outline(ui, r.x, r.y, r.w, r.h, 20, 1, 0x14ffffff);
-    tg_icon(ui, t->icon, r.x + 14, r.y + (r.h - 34) / 2, 34, 4, fg);
+    else { bg = 0x00ffffffu; fg = C_MUTED; }
+    if (bg >> 24) tg_ui_rect(ui, r.x, r.y, r.w, r.h, 18, bg);
+    if (active && rail_focus && !dim) {
+        tg_ui_outline(ui, r.x, r.y, r.w, r.h, 18, 2, 0xff8ea6ffu);
+    } else if (active && !dim) {
+        tg_ui_outline(ui, r.x, r.y, r.w, r.h, 18, 1, 0xffbfc8f8u);
+        tg_ui_rect(ui, r.x + r.w / 4, r.y + r.h - 5, r.w / 2, 4, 2, C_ACCENT);
+    }
+    int ico = 28;
+    int lw = tg_ui_text_width(ui, TG_FONT_STRONG, t->label);
     int vw = t->value ? tg_ui_text_width(ui, TG_FONT_SMALL, t->value) : 0;
-    int max = r.w - 62 - 16 - (vw ? vw + 12 : 0) - (t->dot ? 24 : 0);
-    text_fit(ui, TG_FONT_STRONG, r.x + 62, r.y + (r.h - 48) / 2 + 2, t->label, max, fg);
-    if (t->value) {
-        int vy = r.y + (r.h - 37) / 2;
-        if (t->dot) dot(ui, r.x + r.w - 14 - vw - 24, vy + 10, t->dot);
-        tg_ui_text(ui, TG_FONT_SMALL, r.x + r.w - 14 - vw, vy, t->value, active && !dim ? fg : C_MUTED);
-    } else if (t->dot) {
-        dot(ui, r.x + r.w - 30, r.y + (r.h - 20) / 2, t->dot);
+    int extra = (t->dot ? 18 : 0) + (vw ? vw + 10 : 0);
+    int total = ico + 10 + lw + extra;
+    int avail = r.w - 20;
+    int sx = total < avail ? r.x + (r.w - total) / 2 : r.x + 10;
+    tg_icon(ui, t->icon, sx, r.y + (r.h - ico) / 2, ico, 4, fg);
+    int tx = sx + ico + 10;
+    int max_lw = r.x + r.w - 10 - extra - tx;
+    int drawn = text_fit(ui, TG_FONT_STRONG, tx, r.y + (r.h - 48) / 2 + 2, t->label, max_lw, fg);
+    int bx = tx + drawn + 8;
+    if (t->dot) {
+        tg_ui_rect(ui, bx, r.y + (r.h - 12) / 2, 12, 12, 6, t->dot);
+        bx += 16;
+    }
+    if (t->value && bx + vw <= r.x + r.w - 6) {
+        tg_ui_text(ui, TG_FONT_SMALL, bx, r.y + (r.h - 37) / 2 + 1, t->value, active && rail_focus && !dim ? C_ACCENT_INK : C_MUTED);
     }
 }
 
 static void draw_live(tg_ui *ui, const tg_ui_screen *s, pb r) {
     int n = s->nlive > 2 ? 2 : s->nlive;
-    if (n <= 0) return;
-    int y = r.y + r.h - 22 - n * 42 - 26;
-    tg_ui_rect(ui, r.x + 22, y - 26, r.w - 44, 1, 0, C_LINE);
-    tg_ui_text(ui, TG_FONT_SMALL, r.x + 22, y - 60, "实时", C_ACCENT);
+    if (n <= 0) {
+        const char *title = "DEEPSEEK · 大肥鱼";
+        const char *sub = "小小陪伴，刚刚好。";
+        int tw = tg_ui_text_width(ui, TG_FONT_SMALL, title);
+        int sw = tg_ui_text_width(ui, TG_FONT_SMALL, sub);
+        int cy = r.y + r.h - 92;
+        tg_ui_text(ui, TG_FONT_SMALL, r.x + (r.w - tw) / 2, cy, title, C_ACCENT);
+        tg_ui_text(ui, TG_FONT_SMALL, r.x + (r.w - sw) / 2, cy + 38, sub, C_MUTED);
+        return;
+    }
+    int y = r.y + r.h - 16 - n * 38;
+    tg_ui_rect(ui, r.x + 18, y - 34, r.w - 36, 1, 0, C_LINE);
+    const char *cap = "DEEPSEEK · 实时";
+    int cw = tg_ui_text_width(ui, TG_FONT_SMALL, cap);
+    tg_ui_text(ui, TG_FONT_SMALL, r.x + (r.w - cw) / 2, y - 70, cap, C_ACCENT);
     for (int i = 0; i < n; i++) {
         const tg_ui_line *l = &s->live[i];
-        int ly = y + i * 42;
-        if (l->dot) dot(ui, r.x + 24, ly + 11, l->dot);
+        int ly = y + i * 38;
+        if (l->dot) tg_ui_rect(ui, r.x + 18, ly + 11, 14, 14, 7, l->dot);
         int vw = tg_ui_text_width(ui, TG_FONT_SMALL, l->value);
         if (vw > r.w / 2) vw = r.w / 2;
-        int rx = r.x + r.w - 20;
-        text_fit(ui, TG_FONT_SMALL, r.x + 52, ly, l->label, rx - vw - 12 - (r.x + 52), C_MUTED);
+        int rx = r.x + r.w - 16;
+        text_fit(ui, TG_FONT_SMALL, r.x + 40, ly, l->label, rx - vw - 10 - (r.x + 40), C_MUTED);
         text_fit(ui, TG_FONT_SMALL, rx - vw, ly, l->value, vw, C_TEXT);
     }
 }
 
-static void draw_head(tg_ui *ui, const tg_ui_screen *s, pb c, int px, int pw) {
-    int y = c.y + PAD, tend = px + pw;
+static void draw_head(tg_ui *ui, const tg_ui_screen *s, int hy, int px, int pw) {
+    int tend = px + pw;
     if (s->head.note && *s->head.note) {
-        int nw = tg_ui_text_width(ui, TG_FONT_STRONG, s->head.note) + 44, nh = 60;
-        int nx = tend - nw, ny = y + 34 + (74 - nh) / 2;
+        int nw = tg_ui_text_width(ui, TG_FONT_STRONG, s->head.note) + 38, nh = 54;
+        int nx = tend - nw, ny = hy + 6;
         tg_ui_rect(ui, nx, ny, nw, nh, nh / 2, s->head.note_failed ? C_FAIL : C_ACCENT);
-        tg_ui_text(ui, TG_FONT_STRONG, nx + 22, ny + (nh - 48) / 2 + 2, s->head.note, C_ACCENT_INK);
-        tend = nx - 22;
+        tg_ui_text(ui, TG_FONT_STRONG, nx + 19, ny + (nh - 48) / 2 + 2, s->head.note, C_ACCENT_INK);
+        tend = nx - 18;
     }
     if (s->head.status && *s->head.status) {
         int sw = tg_ui_text_width(ui, TG_FONT_SMALL, s->head.status);
         if (sw > pw / 2) sw = pw / 2;
-        text_fit(ui, TG_FONT_SMALL, tend - sw, y + 54, s->head.status, sw, C_MUTED);
-        tend -= sw + 22;
+        text_fit(ui, TG_FONT_SMALL, tend - sw, hy + 18, s->head.status, sw, C_MUTED);
+        tend -= sw + 18;
     }
-    text_fit(ui, TG_FONT_TITLE, px, y + 34, s->head.title, tend - px, C_TEXT);
-    tg_ui_rect(ui, px, y + 115, pw, 1, 0, C_LINE);
+    tg_ui_rect(ui, px, hy + 24, 12, 12, 6, C_ACCENT);
+    text_fit(ui, TG_FONT_STRONG, px + 22, hy + 8, s->head.title, tend - (px + 22), C_TEXT);
+    tg_ui_rect(ui, px, hy + 68, pw, 1, 0, C_LINE);
 }
 
 static void row_shell(tg_ui *ui, pb r, int focused, int danger) {
@@ -991,31 +1131,66 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     pane_text(s);
 #endif
     memset(ui->px, 0, (size_t)TG_UI_W * TG_UI_H * 4);
-    tg_ui_rect(ui, c.x, c.y, c.w, c.h, 40, C_CARD);
-    tg_ui_outline(ui, c.x, c.y, c.w, c.h, 40, 2, C_CARD_EDGE);
-    pb rail = { c.x + PAD, c.y + PAD, RAIL_W, c.h - 2 * PAD };
-    int px = rail.x + rail.w + PANE_GAP;
-    int pw = c.x + c.w - PAD - px;
-    int top = c.y + PAD + 125;
-    int hints_y = c.y + c.h - PAD - 37;
-    int bar_index = s->n && s->items[s->n - 1].kind == TG_ITEM_BAR ? s->n - 1 : -1;
-    int bar_y = hints_y - 12 - P_BAR;
-    int bottom = bar_index >= 0 ? bar_y - 12 : hints_y - 12;
+    /* Outer dreamy pearl-lavender window with champagne-gold & lavender double frame */
+    tg_ui_rect(ui, c.x, c.y, c.w, c.h, 36, C_PEARL_BG);
+    tg_ui_outline(ui, c.x, c.y, c.w, c.h, 36, 3, C_GOLD);
+    tg_ui_outline(ui, c.x + 5, c.y + 5, c.w - 10, c.h - 10, 32, 1, C_LAV_EDGE);
 
-    tg_ui_rect(ui, rail.x, rail.y, rail.w, rail.h, 28, C_RAIL);
-    tg_ui_outline(ui, rail.x, rail.y, rail.w, rail.h, 28, 1, C_LINE);
-    int bx = rail.x + 22, by = rail.y + 18;
-    brand_mark(ui, bx, by + 1, 34);
-    tg_ui_text(ui, TG_FONT_STRONG, bx + 64, by - 2, "tinkerglass", C_TEXT);
-    tg_ui_rect(ui, rail.x + 22, rail.y + 74, rail.w - 44, 1, 0, C_LINE);
-    for (int i = 0; i < s->ntabs && i < 8; i++) {
-        pb t = { rail.x + 12, rail.y + 92 + i * (TAB_H + TAB_GAP), rail.w - 24, TAB_H };
-        if (!s->dim_rail) tg_ui_target_rect(ui, 0, i, t.x, t.y, t.w, t.h);
-        draw_tab(ui, &s->tabs[i], t, i == s->tab, s->focus == 0, s->dim_rail);
+    /* Top title bar: "DEEPSEEK WHALE / 大肥鱼的秘密基地" + top-center sapphire gem */
+    int tb_x = c.x + PAD, tb_y = c.y + 14, tb_w = c.w - 2 * PAD;
+    tg_ui_rect(ui, tb_x, tb_y, tb_w, TITLE_H, 16, 0xfff2effbu);
+    tg_ui_outline(ui, tb_x, tb_y, tb_w, TITLE_H, 16, 1, C_LAV_EDGE);
+    tg_ui_text(ui, TG_FONT_SMALL, tb_x + 22, tb_y + 9, "DEEPSEEK WHALE / 大肥鱼的秘密基地", C_MUTED);
+    draw_sparkle(ui, tb_x + tb_w / 2, tb_y + TITLE_H / 2, 14, C_GOLD);
+    tg_ui_rect(ui, tb_x + tb_w / 2 - 14, tb_y + TITLE_H / 2 - 14, 28, 28, 14, 0xff7b8cf5u);
+    tg_ui_outline(ui, tb_x + tb_w / 2 - 16, tb_y + TITLE_H / 2 - 16, 32, 32, 16, 2, C_GOLD);
+    draw_sparkle(ui, tb_x + tb_w - 86, tb_y + TITLE_H / 2, 7, C_GOLD);
+    tg_ui_text(ui, TG_FONT_STRONG, tb_x + tb_w - 42, tb_y + 3, "×", C_MUTED);
+
+    /* Horizontal top icon tab bar (y = c.y + 78 .. c.y + 148; Tab 0 includes (400, 210) for pointer tests) */
+    pb tbar = { tb_x, tb_y + TITLE_H + 10, tb_w, TABBAR_H };
+    tg_ui_rect(ui, tbar.x, tbar.y, tbar.w, tbar.h, 20, 0xfff5f3fcu);
+    tg_ui_outline(ui, tbar.x, tbar.y, tbar.w, tbar.h, 20, 1, C_LAV_EDGE);
+    int ntabs = s->ntabs > 8 ? 8 : s->ntabs;
+    if (ntabs > 0) {
+        int inner_w = tbar.w - 16;
+        int tw = (inner_w - TAB_GAP * (ntabs - 1)) / ntabs;
+        for (int i = 0; i < ntabs; i++) {
+            pb t = { tbar.x + 8 + i * (tw + TAB_GAP), tbar.y + 6, tw, tbar.h - 12 };
+            if (!s->dim_rail) tg_ui_target_rect(ui, 0, i, t.x, t.y, t.w, t.h);
+            draw_tab(ui, &s->tabs[i], t, i == s->tab, s->focus == 0, s->dim_rail);
+        }
     }
-    draw_live(ui, s, rail);
 
-    draw_head(ui, s, c, px, pw);
+    /* Main split area below the horizontal tab bar */
+    int body_y = tbar.y + tbar.h + 14;
+    int body_h = c.y + c.h - PAD - body_y;
+    pb left = { tb_x, body_y, RAIL_W, body_h };
+    pb right = { left.x + left.w + PANE_GAP, body_y, tb_x + tb_w - (left.x + left.w + PANE_GAP), body_h };
+
+    /* Left arched DeepSeek 大肥鱼 showcase card */
+    tg_ui_rect(ui, left.x, left.y, left.w, left.h, 28, C_RAIL);
+    tg_ui_outline(ui, left.x, left.y, left.w, left.h, 28, 2, C_GOLD);
+    int foot_h = s->nlive > 0 ? (s->nlive > 2 ? 2 : s->nlive) * 38 + 82 : 104;
+    pb arch = { left.x + 12, left.y + 12, left.w - 24, left.h - foot_h - 16 };
+    if (arch.h > 200) draw_whale_arch(ui, arch);
+    draw_live(ui, s, left);
+
+    /* Right luminous pearl-white content card */
+    tg_ui_rect(ui, right.x, right.y, right.w, right.h, 26, 0xffffffffu);
+    tg_ui_outline(ui, right.x, right.y, right.w, right.h, 26, 2, C_LAV_EDGE);
+    draw_sparkle(ui, right.x + right.w - 22, right.y + right.h - 22, 8, C_GOLD);
+
+    int px = right.x + 22;
+    int pw = right.w - 44;
+    int hy = right.y + 14;
+    int top = hy + 80;
+    int hints_y = right.y + right.h - 16 - 37;
+    int bar_index = s->n && s->items[s->n - 1].kind == TG_ITEM_BAR ? s->n - 1 : -1;
+    int bar_y = hints_y - 10 - P_BAR;
+    int bottom = bar_index >= 0 ? bar_y - 10 : hints_y - 10;
+
+    draw_head(ui, s, hy, px, pw);
     ui->row_box_ok = 0;
     int n = bar_index >= 0 ? bar_index : s->n;
     int sel = s->focus ? s->sel : -1;
