@@ -9,7 +9,7 @@
 // during those). Without the link (stock USB mode, a RAM try, mods stopped) ADB does it all.
 import { asset } from "$app/paths";
 import { bootStartState, type BootStartState } from "#core/bootstart.ts";
-import { readBundle, sha256Hex, type Bundle } from "#core/bundle.ts";
+import { readBundle, type Bundle } from "#core/bundle.ts";
 import { firmwareFromBuild, firmwareInfo, type FirmwareInfo } from "#core/contract.ts";
 import { sleep, type Device } from "#core/device.ts";
 import { tgd, isHealthy, suspect, type TgdStatus } from "#core/tgd.ts";
@@ -22,6 +22,7 @@ import { defaultSelection, updateFor, type Update } from "#core/plan.ts";
 import { stayedEnforcing } from "#core/selinux.ts";
 import { isRunning } from "#core/session.ts";
 import { enableAdb, UsbClaimError } from "#core/usb.ts";
+import { i18n } from "./i18n.svelte.ts";
 import { connection } from "./connection.svelte.ts";
 import { timeline, type Timeline } from "./progress.ts";
 import { BUNDLE_PATH, BUNDLE_SHA256, PREVIEW_PR, SOURCE } from "./site.ts";
@@ -82,6 +83,7 @@ class App {
   op = $state<{ kind: OpKind; title: string } | null>(null);
   /** the mods run (the loader's early report), tgd's full check is still to come */
   finalCheck = $state(false);
+  recovering = $state(false);
   devMode = $state(stored("tg.dev", false));
   needClick = $state(false);
   /** the page lost the goggles (unplugged, adb gone, two status reads in a row failed): what
@@ -172,16 +174,14 @@ class App {
     }
   }
 
-  async loadBundle(): Promise<Bundle> {
-    if (this.bundle) return this.bundle;
-    // the bundle is copied into static/ at build time (./tg web, CI), so it is not a typed asset
-    const r = await fetch((asset as (p: string) => string)(`/${BUNDLE_PATH}`));
+  async loadBundle(refresh = false): Promise<Bundle> {
+    if (this.bundle && !refresh) return this.bundle;
+    // Both entry points must use the same base path and the digest pinned by this build.
+    const url = (asset as (p: string) => string)("/" + BUNDLE_PATH);
+    const r = await fetch(url, refresh ? { cache: "no-store" } : undefined);
     if (!r.ok) throw new Error("this site has no mod bundle (run ./tg web, or the release build)");
     const zip = new Uint8Array(await r.arrayBuffer());
-    // app and bundle are one pair: never install a bundle of another deploy with this code
-    if (BUNDLE_SHA256 && (await sha256Hex(zip)) !== BUNDLE_SHA256)
-      throw new Error("this page and the mod bundle on the server are from different versions of the site (it was just updated): reload the page");
-    this.bundle = await readBundle(zip, SOURCE);
+    this.bundle = await readBundle(zip, SOURCE, BUNDLE_SHA256);
     return this.bundle;
   }
 
@@ -599,6 +599,11 @@ class App {
           bootStartWanted: () => !this.bootOffRequested,
           client: `web ${bundle.meta.version}${SOURCE === "preview" ? ` preview${PREVIEW_PR ? ` #${PREVIEW_PR}` : ""}` : ""}`,
           session: s.session,
+          recovering: () => {
+            this.finalCheck = false;
+            this.recovering = true;
+            this.screen = "overview";
+          },
           // the mods run: show the overview while tgd's check finishes in the background
           running: (st) => { this.status = this.bootOffRequested ? { ...st, armed: false } : st; this.finalCheck = true; this.screen = "overview"; },
         });
@@ -608,14 +613,25 @@ class App {
           const rate = (u.done - u.firstDone) / Math.max(0.001, (Date.now() - u.firstAt) / 1000);
           if (rate > 0) store("tg.rate", String(Math.round(rate)));
         }
-        if (!res.ok)
-          this.error = this.finalCheck && res.suspect !== undefined
-            ? `The mods started, but stopped before their final check${res.suspect ? ` (most likely ${res.suspect})` : ""}.${res.rolledBack ? " The previous version is back." : ""}${res.rollbackError ? ` ${res.rollbackError}.` : ""}`
-            : `${res.error}${res.rolledBack ? ". The previous version is back." : ""}`;
+        if (!res.ok) {
+          if (res.suspect === undefined) this.error = res.error ?? "Install failed";
+          else {
+            const cause = res.suspect ? i18n.t("可能相关的模组为 ", "Possible mod: ") + res.suspect + ". " : "";
+            const recovery = res.rollbackHealthy
+              ? i18n.t("已恢复旧版并通过运行检查。", "The previous version passed its health check.")
+              : res.rolledBack
+                ? i18n.t("已切回旧版文件，但未确认旧版正常启动。请查看日志，暂勿重复更新。", "Previous files restored, but startup is unconfirmed. Check Logs before retrying.")
+                : i18n.t("请查看日志，暂勿重复安装。", "Check Logs before retrying.");
+            this.error = i18n.t("新模组未通过启动检查。", "The new mods failed their startup check. ") + cause + recovery
+              + (res.rollbackError ? " " + res.rollbackError : "")
+              + (res.failedCrash ? " " + res.failedCrash : "");
+          }
+        }
       } finally {
         this.progress = null;
         this.op = null;
         this.finalCheck = false;
+        this.recovering = false;
         if (this.legacy?.present) this.legacy = await detectLegacy(this.dev!).catch(() => this.legacy);
         if (!this.status) await this.refresh().catch(() => {});
         this.screen = this.status?.installed ? "overview" : "install";

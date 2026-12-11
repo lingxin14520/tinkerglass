@@ -5,8 +5,7 @@
   import { app } from "#web/app.svelte.ts";
   import { i18n } from "#web/i18n.svelte.ts";
   import { toasts } from "#web/toast.svelte.ts";
-  import { readBundle } from "#core/bundle.ts";
-  import { BUNDLE_PATH, SOURCE } from "#web/site.ts";
+  import { updates } from "#web/update.svelte.ts";
   import BootStart from "./BootStart.svelte";
   import ConsoleHub from "./ConsoleHub.svelte";
   import Developer from "./Developer.svelte";
@@ -18,7 +17,6 @@
   import Working from "./Working.svelte";
   import type { Manifest } from "#core/mod/manifest.ts";
   import { formatKb, sdCard, type SystemInfo } from "#core/sysinfo.ts";
-  import { IS_DEV } from "#web/site.ts";
 
   const s = $derived(app.status);
   // lost: the page has no connection (what `s` says is the last sighting); the goggles keep going
@@ -47,61 +45,37 @@
   const fwOk = $derived(app.fw?.status === "supported");
 
   const without = (id: string) => app.install(installedMods.map((m) => m.id).filter((x) => x !== id), { ram: false });
-  const update = (ram: boolean) => app.install(app.update?.selection ?? app.selection(), { ram });
-
   let checkingUpdate = $state(false);
-  let checkedInfo = $state<{
-    hasUpdate: boolean;
-    from: string;
-    to: string;
-    notes: string[];
-    changedMods: string[];
-  } | null>(null);
   let brandInput = $state(i18n.brandName);
 
+  function update(ram: boolean, skipSounds = false) {
+    const plan = app.update;
+    if (!plan || app.busy || checkingUpdate || app.lost || updates.stale || updates.waiting) return;
+    const mods = skipSounds ? plan.selection.filter((id) => id !== "sounds") : plan.selection;
+    void app.install(mods, { ram });
+  }
+
   async function checkForUpdate() {
+    if (checkingUpdate || app.busy) return;
     checkingUpdate = true;
     try {
-      const res = await fetch(`${BUNDLE_PATH}?t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const latest = await readBundle(new Uint8Array(await res.arrayBuffer()), SOURCE);
-      app.bundle = latest;
-      const from = s?.version ?? i18n.t("未知", "unknown");
-      const to = latest.meta.version;
-      const installedMap = new Map((s?.mods ?? []).map((m) => [m.id, m.version]));
-      const changedMods: string[] = [];
-      for (const m of latest.meta.mods) {
-        if (m.manifest.id.startsWith("core.")) continue;
-        const cur = installedMap.get(m.manifest.id);
-        if (cur && cur !== m.manifest.version) {
-          changedMods.push(`${i18n.modName(m.manifest.id, m.manifest.name)}：${cur} → ${m.manifest.version}`);
-        } else if (!cur && m.manifest.default) {
-          changedMods.push(`${i18n.t("新增默认模组：", "New mod: ")}${i18n.modName(m.manifest.id, m.manifest.name)} (${m.manifest.version})`);
-        }
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.update();
+      if (updates.stale || updates.waiting || reg?.installing || reg?.waiting) {
+        updates.dismissed = false;
+        toasts.show(i18n.t("控制台有更新，请先完成页面更新再检查模组。", "Update the console first, then check the mods again."), "info");
+        return;
       }
-      const hasUpdate = from !== to || changedMods.length > 0;
-      const notes = [
-        i18n.t("新增 G3 原生 ELF 应用管理器与「G3 硬件实时仪表盘」实机演示应用（支持安装/更新/卸载与电脑端调试日志）", "New G3 Native ELF App Manager & Demo HUD app"),
-        i18n.t("合入上游三大升级：主界面摇杆向左一键开菜单（#98）、图传中保留「更多」入口（#101）、蜂鸣器全局音量/静音（#100）", "Upstream PR #98 joystick-left menu, #101 liveview menu, #100 global buzzer sounds"),
-        i18n.t("模拟图传（5.8G）修复切换机型 ANALOG 入口，配备全新 iOS 极简白中文搜频界面", "Analog FPV 5.8G with iOS white Chinese channels UI & Select Aircraft ANALOG"),
-      ];
-      if (!hasUpdate) {
-        checkedInfo = null;
-        toasts.show(i18n.t(`当前已是最新版本（${to}），无需更新`, `Already on the latest version (${to})`), "success");
-      } else {
-        checkedInfo = { hasUpdate: true, from, to, notes, changedMods };
-        toasts.show(i18n.t(`发现新版本 ${to}，请查看更新内容后决定是否更新`, `Update ${to} available — review details below`), "info");
-      }
+      await app.loadBundle(true);
+      toasts.show(app.update
+        ? i18n.t("发现可用更新，请核对下方模组列表，建议先内存试跑。", "Review the update below. Try it in RAM first.")
+        : i18n.t("当前控制台没有适用的更新。", "No applicable update in this console."), "info");
     } catch (e) {
-      toasts.show(i18n.t(`检查更新失败：${e instanceof Error ? e.message : String(e)}`, `Update check failed`), "error");
+      const msg = e instanceof Error ? e.message : String(e);
+      toasts.show(i18n.t("检查失败，请重新加载控制台后再试。", "Reload the console and try again. ") + msg, "error");
     } finally {
       checkingUpdate = false;
     }
-  }
-
-  function applyCheckedUpdate() {
-    checkedInfo = null;
-    void app.install(installedMods.length ? installedMods.map((m) => m.id) : app.selection(), { ram: !!s?.ram });
   }
 
   function saveBrand() {
@@ -146,9 +120,11 @@
       <div class="lead">
         <span class="state"><span class="dot" class:live={phase === "running"}></span></span>
         <div class="stack tight">
-          <h2>{titles[phase]}</h2>
+          <h2>{app.recovering ? i18n.t("正在恢复旧版", "Restoring previous version") : titles[phase]}</h2>
           <p class="muted">
-            {#if phase === "lost"}
+            {#if app.recovering}
+              {i18n.t("新版未通过启动检查，正在核实旧版能否正常运行。请保持 USB 连接。", "The update failed. Keep USB connected while the previous version is checked.")}
+            {:else if phase === "lost"}
               {i18n.t("USB 连接已断开（数据线松动或被其他程序占用）。眼镜上的模组仍在运行，重新连上后本页会自动恢复。", "The page lost its connection to the goggles. The mods keep running and this page picks them up once they are back.")}
             {:else if phase === "running" && app.finalCheck}
               {i18n.t("模组已在眼镜菜单中生效，正在进行约半分钟的健康监测；若异常将自动回退原厂菜单。", "Find them in the goggles' menu. They are being watched for half a minute; on crash they roll back automatically.")}
@@ -210,7 +186,7 @@
 
   {#if app.progress && app.op && (app.op.kind === "restart" || app.op.kind === "save")}<Working compact />{/if}
 
-  {#if s?.last_crash && s.last_crash !== dismissed && !app.running && !app.busy}
+  {#if s?.last_crash && s.last_crash !== dismissed && !s.session.running && !app.busy}
     <div class="note bad">
       <Icon name="alert" />
       <strong>{i18n.t("模组发生异常后已自动停止。", "The mods stopped after a crash.")}</strong>
@@ -225,33 +201,7 @@
     </div>
   {/if}
 
-  {#if checkedInfo?.hasUpdate}
-    <div class="note info upd ios-enter">
-      <Icon name="sparkle" />
-      <strong>{i18n.t("检测到新版本固件包", "New version available")}：{checkedInfo.from} → {checkedInfo.to}</strong>
-      {#if checkedInfo.changedMods.length}
-        <ul class="small">
-          {#each checkedInfo.changedMods as item (item)}<li>{item}</li>{/each}
-        </ul>
-      {/if}
-      <div class="stack tight">
-        <span class="small"><strong>{i18n.t("本次更新内容：", "What's new:")}</strong></span>
-        <ul class="small">
-          {#each checkedInfo.notes as line (line)}<li>{line}</li>{/each}
-        </ul>
-      </div>
-      <div class="row">
-        <button class="primary" onclick={applyCheckedUpdate} disabled={!!app.busy}>
-          <Icon name="download" size={18} /> {i18n.t("确认立即更新", "Update now")}
-        </button>
-        <button class="ghost" onclick={() => (checkedInfo = null)} disabled={!!app.busy}>
-          {i18n.t("暂不更新", "Not now")}
-        </button>
-      </div>
-    </div>
-  {/if}
-
-  {#if upd}
+  {#if upd && !app.busy && !app.lost && !updates.stale && !updates.waiting}
     <div class="note info upd">
       <Icon name="sparkle" />
       <strong>{i18n.t("发现新版本固件包", "Update available")}{upd.from !== upd.to ? `：${upd.from} → ${upd.to}` : ""}</strong>
@@ -262,16 +212,16 @@
         </ul>
       {/if}
       {#if upd.gone.length}<span>{i18n.t("此版本已移除以下模组：", "Not in this version any more: ")}<strong>{upd.gone.join(", ")}</strong></span>{/if}
-      {#if IS_DEV}
-        <span>{i18n.t("「试跑」仅在重启前生效；「永久更新」将替换眼镜内已装版本并保留设置。", "Try runs until restart; persistent update replaces the installed version.")}</span>
-        <div class="row">
-          <button class="primary" onclick={() => update(true)} disabled={!!app.busy}><Icon name="play" size={18} /> {i18n.t("试跑新版本", "Try until restart")}</button>
-          <button onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> {i18n.t("永久更新", "Update permanently")}</button>
-        </div>
-      {:else}
-        <span>{i18n.t("将以最新固件包重新刷入全部已选模组，所有个人设置与开机自启配置均会保留。", "Everything is installed anew. Your settings stay as they are.")}</span>
-        <div><button class="primary" onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> {i18n.t("立即更新", "Update")}</button></div>
-      {/if}
+      <span class="small">{i18n.t("此次更新保留已选模组，按键音不再接管系统警报。建议先内存试跑，眼镜断电重启后试跑自动结束。", "The update keeps selected mods and leaves alerts to the system. A RAM trial ends at power-off.")}</span>
+      <div class="row">
+        <button class="primary" disabled={checkingUpdate} onclick={() => update(true)}><Icon name="play" size={18} /> {i18n.t("内存试跑", "Try in RAM")}</button>
+        {#if upd.selection.includes("sounds")}
+          <button disabled={checkingUpdate} onclick={() => update(true, true)}>{i18n.t("不加载按键音试跑", "Try without button sounds")}</button>
+        {/if}
+        {#if !s?.ram}
+          <button disabled={checkingUpdate} onclick={() => update(false)}><Icon name="download" size={18} /> {i18n.t("永久更新", "Update permanently")}</button>
+        {/if}
+      </div>
     </div>
   {/if}
 

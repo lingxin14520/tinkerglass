@@ -130,9 +130,12 @@ static void on_crash(int sig, siginfo_t *si, void *ucv) {
     const char *lib = "?";
     memset(&di, 0, sizeof di);
     if (pc && dladdr((void *)pc, &di) && di.dli_fname) lib = di.dli_fname;   /* best effort */
-    char line[512];
-    snprintf(line, sizeof line, "sig=%d pc=0x%lx addr=0x%lx lib=%s\n", sig, pc,
-             (unsigned long)(si ? si->si_addr : 0), lib);
+    /* Absolute PCs vary with ASLR. Keep lib= first for older supervisors. */
+    char line[512], offset[40] = "";
+    if (di.dli_fbase && pc >= (unsigned long)di.dli_fbase)
+        snprintf(offset, sizeof offset, " offset=0x%lx", pc - (unsigned long)di.dli_fbase);
+    snprintf(line, sizeof line, "sig=%d pc=0x%lx addr=0x%lx lib=%s%s\n", sig, pc,
+             (unsigned long)(si ? si->si_addr : 0), lib, offset);
     write_small(g_crash_path, line);
     sigaction(sig, &g_old[sig], NULL);       /* hand over to the previous handler */
     if (sig == SIGABRT) raise(sig);          /* faults re-trigger when we return */

@@ -243,8 +243,8 @@ async function installCmd(a: Args, out: Out, target: "vendor" | "ram"): Promise<
   });
   out(res.ok
     ? `${res.plan.dir} ${target === "ram" ? "running from RAM (a reboot restores the previous state)" : "installed"} and healthy`
-    : `failed: ${res.error}${res.rolledBack ? " (rolled back)" : ""}`,
-  { ok: res.ok, dir: res.plan.dir, mods: res.plan.mods.map((m) => m.manifest.id), rolledBack: res.rolledBack, error: res.error, suspect: res.suspect, warnings: res.plan.warnings });
+    : `failed: ${res.error}${res.rollbackHealthy ? " (previous version healthy)" : res.rolledBack ? " (rolled back, health unconfirmed)" : ""}`,
+  { ok: res.ok, dir: res.plan.dir, mods: res.plan.mods.map((m) => m.manifest.id), rolledBack: res.rolledBack, rollbackHealthy: res.rollbackHealthy, failedCrash: res.failedCrash, error: res.error, suspect: res.suspect, warnings: res.plan.warnings });
   if (res.ok && !a.json) await framesNote(live, out);
   return res.ok ? 0 : 1;
 }

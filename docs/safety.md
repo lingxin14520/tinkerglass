@@ -1,5 +1,17 @@
 # Safety
 
+## G3 update recovery build
+
+On firmware 01.00.1600 an update was reported to start drawing, then stop with SIGSEGV in
+libapp_util.so before the final check. That library name alone does not identify a mod.
+This build removes the recently added global playback hook and keeps navigation click settings.
+A RAM trial without the sounds mod is available separately for isolation. It does not change
+the installed selection unless the user explicitly saves the trial.
+Rollback checks the previous session and records the failed session before its crash marker
+can be cleared. The simulated late-crash and silent-UI cases exercise recovery on a host.
+Hardware validation of this build is pending. Keep the goggles stationary during testing.
+
+
 The goggles have no recovery partition and no known way to reflash them. "Bricked" means they no
 longer boot. The known ways to get there: writing `/system` (dm-verity with
 `restart_on_corruption`), corrupting a boot-critical file on `/vendor` (SELinux policy, init `.rc`,

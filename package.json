@@ -1,7 +1,7 @@
 {
   "name": "tinkerglass",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.4-zh-recovery",
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "engines": {

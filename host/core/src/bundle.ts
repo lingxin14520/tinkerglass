@@ -53,7 +53,9 @@ export function writeBundle(meta: BundleMeta, files: Map<string, Uint8Array>): U
 
 /** Parse and verify a bundle zip: manifests valid, every listed file present
  *  with the right size and sha256, nothing outside the lists. */
-export async function readBundle(zip: Uint8Array, source: Source): Promise<Bundle> {
+export async function readBundle(zip: Uint8Array, source: Source, expectedSha256?: string | null): Promise<Bundle> {
+  if (expectedSha256 && (await sha256Hex(zip)) !== expectedSha256)
+    throw new Error("this page and the mod bundle on the server are from different versions of the site (it was just updated): reload the page");
   let raw: Record<string, Uint8Array>;
   try { raw = unzipSync(zip); } catch { throw new Error("not a valid zip file"); }
   const metaBytes = raw["bundle.json"];

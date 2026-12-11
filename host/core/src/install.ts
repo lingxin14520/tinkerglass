@@ -33,6 +33,8 @@ export interface InstallOpts {
   /** the mods run (the loader's early report); tgd's health check, finalize, arming and the
    *  rollback decision still follow */
   running?: (s: TgdStatus) => void;
+  /** The new version failed. Keep the UI busy until recovery is verified. */
+  recovering?: () => void;
   /** asked right before the install arms boot start (after the health check): false when the
    *  user turned it off meanwhile. Turning it on is not possible before the check is done. */
   bootStartWanted?: () => boolean;
@@ -63,6 +65,10 @@ export interface InstallResult {
   status: TgdStatus | null;
   rolledBack: boolean;
   error?: string;
+  /** True only after the previous version itself passed its full health check. */
+  rollbackHealthy?: boolean;
+  /** New crash evidence, before a successful recovery clears last_crash. */
+  failedCrash?: string;
   /** the rollback failed or left /vendor writable (also part of error) */
   rollbackError?: string;
   /** set when the health check failed (null: no suspect); absent when a later step failed */
@@ -270,22 +276,39 @@ export async function install(dev: Device, bundle: Bundle, sel: Selection, opts:
     return { ok: true, plan, status: await status(dev), rolledBack: false };
   }
 
-  const who = suspect(after);
+  const failedCrash = after?.last_crash && after.last_crash !== before?.last_crash ? after.last_crash : undefined;
+  if (failedCrash) log("failed version: " + failedCrash);
+  const who = failedCrash ? suspect(after) : null;
   const error = `the new version did not become healthy${who ? ` (suspect: ${who})` : ""}`;
   log(error);
-  let rolledBack = false, rollbackError: string | undefined;
+  let rolledBack = false, rollbackError: string | undefined, rollbackHealthy: boolean | undefined;
   if (previous && !ram) {
-    log(`rolling back to ${previous}…`);
-    const rb = await tgd(dev, `revert ${receipt} ${shq(previous)}`);
+    opts.recovering?.();
+    log("rolling back to " + previous + "…");
+    // A lost reply does not prove whether the swap happened. Never repeat a revert blindly.
+    const rb = await tgd(dev, "revert " + receipt + " " + shq(previous)).catch((e: unknown) =>
+      ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
     rolledBack = "swapped" in rb && rb.swapped === true;
     if (!rb.ok) {
       rollbackError = `rollback: ${rb.error}`;
       log(rollbackError);
     }
-    if (rolledBack) await retrying(dev, () => start(dev), 4, log).catch(() => {});
+    if (rolledBack) {
+      rollbackHealthy = false;
+      try {
+        await retrying(dev, () => start(dev), 4, log);
+        const restored = await waitHealthy(dev, { log, timeoutMs: opts.healthTimeoutMs, dir: previous });
+        rollbackHealthy = restored?.dir === previous && isHealthy(restored);
+        log(rollbackHealthy ? "previous version passed its health check" : "previous version health not confirmed");
+      } catch (e) {
+        const problem = "previous version restart: " + (e instanceof Error ? e.message : String(e));
+        rollbackError = rollbackError ? rollbackError + "; " + problem : problem;
+        log(problem);
+      }
+    }
   }
   return {
-    ok: false, plan, status: await status(dev).catch(() => null), rolledBack,
+    ok: false, plan, status: await status(dev).catch(() => null), rolledBack, rollbackHealthy, failedCrash,
     error: rollbackError ? `${error}; ${rollbackError}` : error, rollbackError, suspect: who,
   };
 }

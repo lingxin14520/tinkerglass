@@ -218,6 +218,8 @@ test("an update that never gets healthy is rolled back", async () => {
   assert.equal(res.ok, false);
   assert.equal(res.rolledBack, true);
   assert.equal(res.rollbackError, undefined);
+  assert.equal(res.rollbackHealthy, false, "the previous UI is silent too: a swap alone is not a recovery");
+  assert.match(res.failedCrash ?? "", /not healthy/);
   assert.equal(readlinkSync(join(dev.root, "vendor/tinkerglass/current")), first.plan.dir);
   const sent = dev.commands.slice(n);
   const revert = sent.findIndex((c) => / revert /.test(c));
@@ -503,10 +505,20 @@ test("a start that looks fine early but never gets healthy is still rolled back"
   const dev = await goggles();
   const first = await install(dev, await bundle("0.1.0"), { mods: [], bootStart: false }, { firmware: fw, target: "vendor", log: quiet });
   writeFileSync(join(dev.root, "ui.mode"), "late-crash");
-  let early = false;
+  let early = false, recovering = false;
   const res = await install(dev, await bundle("0.2.0"), { mods: [], bootStart: false }, {
     firmware: fw, target: "vendor", log: quiet, healthTimeoutMs: 15000, running: () => { early = true; },
+    recovering: () => {
+      recovering = true;
+      writeFileSync(join(dev.root, "ui.mode"), "ok"); // only the new version crashes
+    },
   });
+  assert.equal(recovering, true);
+  assert.equal(res.rollbackHealthy, true);
+  assert.equal(res.status?.dir, first.plan.dir);
+  assert.match(res.status?.session.info ?? "", /healthy=1/);
+  assert.match(res.failedCrash ?? "", /signal 11/);
+  assert.equal(res.status?.last_crash, null, "recovery clears the device marker but keeps the failed report");
   assert.equal(early, true, "the early report was seen");
   assert.equal(res.ok, false);
   assert.equal(res.rolledBack, true);

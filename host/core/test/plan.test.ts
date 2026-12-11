@@ -238,6 +238,20 @@ test("update: offered for a new tinkerglass version, a changed mod or core, a mo
   assert.equal(updateFor(st("0.1.0-pr-3-aaaaaaa", [{ id: "pcdisplay", version: "0.4.0" }]), p), null);
 });
 
+test("G3 update: reject mixed builds, downgrades and unselected default mods", async () => {
+  const b = await fixture();
+  const zip = writeBundle(b.meta, b.files);
+  const hash = await sha256Hex(zip);
+  assert.equal((await readBundle(zip, "official", hash)).meta.version, b.meta.version);
+  await assert.rejects(readBundle(zip, "official", "0".repeat(64)), /different versions/);
+  const installed = { version: "0.3.2-zh-analog", mods: [] };
+  b.meta.version = "0.3.0";
+  assert.equal(updateFor(installed, b), null);
+  b.meta.version = "0.3.4-zh-recovery";
+  assert.deepEqual(updateFor(installed, b)?.selection, []);
+  assert.equal(updateFor({ ...installed, version: b.meta.version }, b), null);
+});
+
 test("compareVersions: numeric parts, a pre-release below its release", () => {
   assert.ok(compareVersions("0.10.0", "0.9.9") > 0);
   assert.ok(compareVersions("0.3.0", "0.2.0") > 0);
