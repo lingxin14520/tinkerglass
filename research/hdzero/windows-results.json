@@ -1,0 +1,168 @@
+{
+  "date": "2026-12-11",
+  "host": "Windows x64, Core i5-12490F",
+  "compiler": "MSYS2 UCRT64 GCC 16.2.0",
+  "ffmpeg": "N-129746-g840e827cc0-20261209",
+  "source": "offline synthetic test card, 35 dB, carrier at baseband centre, single antenna, seed 1, 40 MS/s, 0.2048 s",
+  "frame_comparison": "last RGB image versus direct for the same mode, range 0..255",
+  "trials": [
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 960,
+      "height": 720,
+      "locked": true,
+      "push_seconds": 0.090269,
+      "case": "direct",
+      "mode": "720p60",
+      "rgbx_sha256": "57496594fdb68eb0d51aeda5f303e131cd54a1c3ca3ce514953fa87f3909759d",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 960,
+      "height": 720,
+      "locked": true,
+      "push_seconds": 0.087126,
+      "case": "30.72",
+      "mode": "720p60",
+      "rgbx_sha256": "57496594fdb68eb0d51aeda5f303e131cd54a1c3ca3ce514953fa87f3909759d",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 10,
+      "width": 960,
+      "height": 720,
+      "locked": true,
+      "push_seconds": 0.083202,
+      "case": "30.72_bandlimit20",
+      "mode": "720p60",
+      "rgbx_sha256": "94d85fb0cd82c89852bc3bbf0332eeed40cdd79b5f745afff2fe73fbacf43e2d",
+      "last_frame_rgb_mae_vs_direct": 26.49666
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 960,
+      "height": 720,
+      "locked": true,
+      "push_seconds": 0.096608,
+      "case": "61.44",
+      "mode": "720p60",
+      "rgbx_sha256": "57496594fdb68eb0d51aeda5f303e131cd54a1c3ca3ce514953fa87f3909759d",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 0,
+      "width": 0,
+      "height": 0,
+      "locked": true,
+      "push_seconds": 0.063195,
+      "case": "15.36",
+      "mode": "720p60"
+    },
+    {
+      "pairs": 8192000,
+      "frames": 0,
+      "width": 0,
+      "height": 0,
+      "locked": true,
+      "push_seconds": 0.061713,
+      "case": "15.36_bandlimit10",
+      "mode": "720p60"
+    },
+    {
+      "pairs": 8192000,
+      "frames": 0,
+      "width": 0,
+      "height": 0,
+      "locked": false,
+      "push_seconds": 0.032301,
+      "case": "silence",
+      "mode": "720p60"
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 720,
+      "height": 536,
+      "locked": true,
+      "push_seconds": 0.054053,
+      "case": "direct",
+      "mode": "540p60",
+      "rgbx_sha256": "ba264d25439b19ff3364f0d6dc063289fdc22681d17c476c24b8906c49c08748",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 720,
+      "height": 536,
+      "locked": true,
+      "push_seconds": 0.057601,
+      "case": "30.72",
+      "mode": "540p60",
+      "rgbx_sha256": "ba264d25439b19ff3364f0d6dc063289fdc22681d17c476c24b8906c49c08748",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 720,
+      "height": 536,
+      "locked": true,
+      "push_seconds": 0.056495,
+      "case": "30.72_bandlimit20",
+      "mode": "540p60",
+      "rgbx_sha256": "ba264d25439b19ff3364f0d6dc063289fdc22681d17c476c24b8906c49c08748",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 720,
+      "height": 536,
+      "locked": true,
+      "push_seconds": 0.054931,
+      "case": "61.44",
+      "mode": "540p60",
+      "rgbx_sha256": "ba264d25439b19ff3364f0d6dc063289fdc22681d17c476c24b8906c49c08748",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 12,
+      "width": 720,
+      "height": 536,
+      "locked": true,
+      "push_seconds": 0.055582,
+      "case": "15.36",
+      "mode": "540p60",
+      "rgbx_sha256": "ba264d25439b19ff3364f0d6dc063289fdc22681d17c476c24b8906c49c08748",
+      "last_frame_rgb_mae_vs_direct": 0.0
+    },
+    {
+      "pairs": 8192000,
+      "frames": 0,
+      "width": 0,
+      "height": 0,
+      "locked": true,
+      "push_seconds": 0.037853,
+      "case": "15.36_bandlimit10",
+      "mode": "540p60"
+    },
+    {
+      "pairs": 8192000,
+      "frames": 0,
+      "width": 0,
+      "height": 0,
+      "locked": false,
+      "push_seconds": 0.024763,
+      "case": "silence",
+      "mode": "540p60"
+    }
+  ]
+}
