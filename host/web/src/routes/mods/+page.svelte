@@ -15,8 +15,8 @@
   <div class="status-grid">
     <article class="card" id="analog">
       <h3>{i18n.t("5.8 GHz 模拟图传", "5.8 GHz analog FPV")}</h3>
-      <strong>{i18n.t("正式包仅含频道工具", "Channel tool included")}</strong>
-      <p>{i18n.t("选择模拟图传模组后，可在「更多 → Tinkerglass → 应用」打开频道工具，查看已有的搜频结果。正式包缺少接收服务和机型组件，因此「状态 → 切换」里没有 ANALOG。", "Select the analog mod to open its channel tool under More → Tinkerglass → Apps and view saved scans. The release omits the receiver service and aircraft selector, so ANALOG is absent from Status → Switch.")}</p>
+      <strong>{i18n.t("原厂 ANALOG 入口已加入 0.4.2", "Stock ANALOG entry included in 0.4.2")}</strong>
+      <p>{i18n.t("升级到 0.4.2 并启用模拟图传后，在固件 01.00.1600 的「状态 → 切换」选择 ANALOG 可打开频道工具。实际搜频与画面接收需要已运行的兼容接收服务。该入口已通过主机测试，眼镜实测待完成。", "Upgrade to 0.4.2 and enable Analog to open its channel tool through Status → Switch → ANALOG on firmware 01.00.1600. Scanning and video require a running compatible receiver service. Host tests pass. Validation on goggles is pending.")}</p>
       <a href={resolve("/app")}>{i18n.t("到控制台选择频道工具", "Select the channel tool in the app")}</a>
     </article>
     <article class="card" id="hdzero">

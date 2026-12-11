@@ -27,6 +27,7 @@
 #define TG_PATH_UPLOADS "/data/tinkerglass/uploads"
 #define TG_PATH_UI_BINARY "/system/bin/dji_glasses"
 #define TG_PATH_DJI_LIB_DIR "/system/lib64"
+#define TG_PATH_BUILD_PROP "/system/build.prop"
 #define TG_PATH_SHELL "/system/bin/sh"
 #define TG_PATH_INPUT_DIR "/dev/input"
 #define TG_PATH_DEV_MEM "/dev/mem"
@@ -83,6 +84,8 @@
 #define TG_FILE_LINK_LOCK "link/link.lock"
 #define TG_FILE_APP_READY "ready"
 
+#define TG_LABEL_ANALOG_AIRCRAFT "ANALOG"
+#define TG_LABEL_ANALOG_BUILD "ro.build.version.incremental=38460"
 #define TG_LABEL_EXEC "u:object_r:dji_services_exec:s0"
 #define TG_LABEL_LIB "u:object_r:vendor_file:s0"
 #define TG_LABEL_FILE "u:object_r:vendor_file:s0"

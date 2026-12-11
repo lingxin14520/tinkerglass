@@ -3,9 +3,9 @@
   "sdk": "^1.0.0",
   "id": "analog",
   "name": "模拟图传",
-  "version": "0.3.1",
-  "summary": "模拟图传频道工具，可查看接收服务保存的频道与信号强度。",
-  "description": "在「更多 → Tinkerglass → 应用」打开频道工具。搜频和换频需要独立的模拟接收服务。当前包未提供该服务及原厂机型入口。",
+  "version": "0.3.2",
+  "summary": "原厂「状态 → 切换」中的 ANALOG 入口和中文频道工具。",
+  "description": "固件 01.00.1600 的原厂机型列表新增 ANALOG，选择后打开频道工具。搜频与接收需要已运行的兼容接收服务；缺少服务时显示提示。",
   "authors": [{ "name": "MacieGx" }],
   "license": "AGPL-3.0-or-later",
   "links": { "source": "https://github.com/MacieGx/tinkerglass" },
@@ -18,6 +18,7 @@
   ],
   "assets": ["assets/icon.rgba", "assets/tile.rgba"],
   "build": {
+    "preload": { "src": ["aircraft_switch.c"] },
     "bins": {
       "channels": { "src": ["channels.c"], "use": ["ui"] }
     }

@@ -69,7 +69,7 @@
       await app.loadBundle(true);
       toasts.show(app.update
         ? i18n.t("发现可用更新，请核对下方模组列表，建议先内存试跑。", "Review the update below. Try it in RAM first.")
-        : i18n.t("当前控制台没有适用的更新。", "No applicable update in this console."), "info");
+        : i18n.t("当前设备版本 " + (app.status?.version ?? "未知") + "，本页设备包 " + (app.bundle?.meta.version ?? "未知") + "，没有适用的更新。", "Device " + (app.status?.version ?? "unknown") + ", available bundle " + (app.bundle?.meta.version ?? "unknown") + ". No applicable update."), "info");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       toasts.show(i18n.t("检查失败，请重新加载控制台后再试。", "Reload the console and try again. ") + msg, "error");

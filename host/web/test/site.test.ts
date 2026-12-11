@@ -54,7 +54,7 @@ test("built site: the service worker precaches the whole build", { skip }, async
 test("built site: visitors can distinguish the analog channel tool, HDZero research and paused app manager", { skip }, () => {
   const catalog = read("mods/index.html").toString();
   for (const [id, status] of [
-    ["analog", "正式包仅含频道工具"],
+    ["analog", "原厂 ANALOG 入口已加入 0.4.2"],
     ["hdzero", "离线研究已完成首轮验证"],
     ["app-manager", "暂停发布 · 等待实机验收"],
   ]) {

@@ -222,3 +222,15 @@ working there; nothing of tinkerglass is validated on them and boot start is off
 | USB mode at boot start (control 0/1, video; ADB without DUML), BACK bypass leaves stock USB, `tg stop`/install keep USB, `tg-usbd` restart | **validated on hardware** under enforcing (fw 01.00.1600, Windows 11 host); Linux and macOS hosts **not yet tested** |
 | Fixes from static analysis: `osd_fonts` composition keeps the icons' pixels outside the cell grid, the bridge listener checks `socket()`, `pcdisplay_bridge -Z` drops `LD_PRELOAD` before running the hub, `tgd` skips index lines of spaces | host-tested only (`mods/osd_fonts/test`, `mods/pcdisplay/test`, `device/runtime/tgd/test`; the panel's rejection handler has no test); **not yet validated** on hardware |
 | The permissive switch (`tgd boot` and the host) | covers the kernel's checks only: init's property service keeps enforcing, so the shell can't change the USB mode or other protected properties |
+
+### G3 0.4.2 ANALOG menu entry
+
+The stock Select Aircraft entry is adapted from upstream commit 7e2587e.
+The ASCII name ANALOG opens the channel app through the runtime launch queue.
+The firmware build and expected function pointers are checked before registration.
+Other aircraft selections use the original setter and its confirmation flow.
+The receiver service is an existing, separate dependency. This release packages
+the menu entry and channel app. An absent or unlocked service.lock shows a
+receiver-unavailable message before scan or tune commands are written.
+Host tests cover the stock list, queue failures, build gating and receiver lock.
+**Not validated on physical goggles** in this change.

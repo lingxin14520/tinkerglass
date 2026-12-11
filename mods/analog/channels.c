@@ -322,9 +322,19 @@ int main(int argc, char **argv)
     static char text[16384];
     /* before the picture goes for this list: was there one? */
     const int live = tgc_read(status_p, text, sizeof text) >= 0 && kv_int(text, "link", 0);
-    clear_the_plane(dir, status_p);
+    if (receiver_running(dir)) clear_the_plane(dir, status_p);
     tg_ui *ui = tg_ui_open("analog");
     if (!ui) return 1;
+    if (!receiver_running(dir)) {
+        tg_ui_message(ui, "ANALOG", "接收服务未运行。按返回退出。");
+        tg_ui_present(ui);
+        for (;;) {
+            int key = tg_ui_key(ui, -1);
+            if (key == TG_UI_BACK || key == TG_UI_EXIT || key == TG_UI_OK) break;
+        }
+        tg_ui_close(ui);
+        return 0;
+    }
 
     conf_t c;
     long n = tgc_read(conf_p, text, sizeof text);
@@ -377,6 +387,10 @@ int main(int argc, char **argv)
         if (k == TG_UI_UP && sel > 0) sel--;
         else if (k == TG_UI_DOWN && sel < nrows) sel++;
         else if (k == TG_UI_OK) {
+            if (!receiver_running(dir)) {
+                note(ui, "接收服务已停止", 1);
+                continue;
+            }
             /* decide on the state as of now, not as of the open */
             reload_conf(conf_p, &c, text, sizeof text);
             st.armed = is_armed(dir);

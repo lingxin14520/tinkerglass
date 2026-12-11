@@ -37,6 +37,7 @@
     untrack(() => ondirty?.(d));
   });
   const reload = $derived(!!manifest && needsReload(manifest, changed));
+  const analogReceiverMissing = $derived(id === "analog" && !!manifest && !manifest.build?.bins?.analog_view);
   const hasConfig = $derived(!!manifest?.config && Object.keys(manifest.config).length > 0);
   const hasManual = $derived(fields.some(([, f]) => !f.live));
   const hasData = $derived(!!manifest?.data && Object.keys(manifest.data).length > 0);
@@ -94,6 +95,9 @@
 </script>
 
 <article class="card mod">
+  {#if analogReceiverMissing}
+    <p class="note">{i18n.t("此安装包提供 ANALOG 入口和频道工具。搜频及画面接收需要设备上已运行的兼容接收服务；缺少服务时，眼镜会显示提示。", "This bundle provides the ANALOG entry and channel tool. Scanning and video require a running compatible receiver service. The goggles show a message when it is unavailable.")}</p>
+  {/if}
   <header class="mod-head">
     <div class="mod-title-row">
       <span class="mod-badge"><Icon name={iconName} size={22} /></span>

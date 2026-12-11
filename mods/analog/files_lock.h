@@ -11,6 +11,19 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* A stale status file survives a crashed receiver. Its exclusive lock does not. */
+static inline int receiver_running(const char *dir)
+{
+    char path[512];
+    int n = snprintf(path, sizeof path, "%s/service.lock", dir);
+    if (n < 0 || (size_t)n >= sizeof path) return 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    int running = flock(fd, LOCK_EX | LOCK_NB) < 0 && errno == EWOULDBLOCK;
+    close(fd);
+    return running;
+}
+
 /* path: any file in the analog dir. The lock's fd (close it to let go), or -1 after half a second. */
 static inline int files_lock(const char *path)
 {

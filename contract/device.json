@@ -23,6 +23,7 @@
     "uploads": "/data/tinkerglass/uploads",
     "ui_binary": "/system/bin/dji_glasses",
     "dji_lib_dir": "/system/lib64",
+    "build_prop": "/system/build.prop",
     "shell": "/system/bin/sh",
     "input_dir": "/dev/input",
     "dev_mem": "/dev/mem",
@@ -82,6 +83,8 @@
     "app_ready": "ready"
   },
   "labels": {
+    "analog_aircraft": "ANALOG",
+    "analog_build": "ro.build.version.incremental=38460",
     "exec": "u:object_r:dji_services_exec:s0",
     "lib": "u:object_r:vendor_file:s0",
     "file": "u:object_r:vendor_file:s0",
