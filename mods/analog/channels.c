@@ -326,7 +326,7 @@ int main(int argc, char **argv)
     tg_ui *ui = tg_ui_open("analog");
     if (!ui) return 1;
     if (!receiver_running(dir)) {
-        tg_ui_message(ui, "ANALOG", "接收服务未运行。按返回退出。");
+        tg_ui_message(ui, "ANALOG", "模拟接收未运行。按返回退出。");
         tg_ui_present(ui);
         for (;;) {
             int key = tg_ui_key(ui, -1);
@@ -388,7 +388,7 @@ int main(int argc, char **argv)
         else if (k == TG_UI_DOWN && sel < nrows) sel++;
         else if (k == TG_UI_OK) {
             if (!receiver_running(dir)) {
-                note(ui, "接收服务已停止", 1);
+                note(ui, "模拟接收已停止", 1);
                 continue;
             }
             /* decide on the state as of now, not as of the open */

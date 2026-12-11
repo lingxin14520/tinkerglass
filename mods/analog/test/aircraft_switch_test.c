@@ -64,6 +64,7 @@ int main(void) {
     void *added = at(NULL, count);
     assert(added == copy);
     assert(strcmp(*(char **)((char *)added + TILE_TITLE), "ANALOG") == 0);
+    assert(size(NULL) == count + 1 && g_row == count);
     char root[] = "/tmp/tg-analog-entry-XXXXXX";
     assert(mkdtemp(root));
     snprintf(g_launch, sizeof g_launch, "%s/launch-", root);
