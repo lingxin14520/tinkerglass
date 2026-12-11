@@ -33,19 +33,21 @@ def main():
 
     with TemporaryDirectory() as directory:
         reference = b""
-        for name, rate in [("direct", 40000), ("30.72", 30720),
-                           ("30.72_bandlimit20", 30720),
-                           ("61.44", 61440), ("15.36", 15360), ("silence", 0)]:
+        cases = [("direct", 40000, None), ("30.72", 30720, None),
+                 ("30.72_bandlimit20", 30720, 20000), ("61.44", 61440, None),
+                 ("15.36", 15360, None), ("15.36_bandlimit10", 15360, 10000),
+                 ("silence", 0, None)]
+        for name, rate, bandwidth_proxy in cases:
             if rate == 0:
                 data = bytes(len(iq))
             elif rate == 40000:
                 data = iq
             else:
                 intermediate = convert(args.ffmpeg, iq, 40000, rate)
-                if name == "30.72_bandlimit20":
+                if bandwidth_proxy is not None:
                     # Approximate restricted RF bandwidth, not DJI's measured response.
-                    limited = convert(args.ffmpeg, intermediate, rate, 20000)
-                    intermediate = convert(args.ffmpeg, limited, 20000, rate)
+                    limited = convert(args.ffmpeg, intermediate, rate, bandwidth_proxy)
+                    intermediate = convert(args.ffmpeg, limited, bandwidth_proxy, rate)
                 data = convert(args.ffmpeg, intermediate, rate, 40000)
             last = Path(directory, name + ".rgbx")
             result = json.loads(subprocess.check_output([probe, "decode", args.mode, last], input=data))

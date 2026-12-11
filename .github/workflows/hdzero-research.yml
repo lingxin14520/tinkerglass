@@ -33,6 +33,16 @@ jobs:
           python3 research/hdzero/build_offline.py kepyur upstream "$RUNNER_TEMP/probe" --frame-probe
           "$RUNNER_TEMP/probe" generate 720p60 | /usr/bin/time -f 'decoder max RSS: %M KiB' \
             "$RUNNER_TEMP/probe" decode 720p60 "$RUNNER_TEMP/card.rgbx"
+      - name: Compare the two modes at candidate sample rates
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          for mode in 720p60 540p60; do
+            python3 research/hdzero/rate_trial.py "$RUNNER_TEMP/probe" --mode "$mode"
+          done
       - name: Present the decoded frame with the host UI
         run: |
           cc -std=gnu11 -O2 -DTG_HOST -Idevice/sdk -Idevice/lib/ui -Idevice/runtime/common \
