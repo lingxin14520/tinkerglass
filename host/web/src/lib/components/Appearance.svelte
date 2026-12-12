@@ -98,15 +98,17 @@
           {#if portrait}<img src={portrait} alt={i18n.t("控制中心插画", "Console artwork")} />{/if}
           <div><b>{form.name}</b>
             {#key form.name + form.reduced}
-              <span></span><span></span><span></span>
+              <span>{i18n.t("主页", "Home")}</span>
+              <span>{i18n.t("应用", "Apps")}</span>
+              <span>{i18n.t("设置", "Settings")}</span>
             {/key}
           </div>
         </div>
       </div>
       <fieldset class="stack" disabled={!!app.busy || busy} oninput={() => saved = false}>
         <div class="pair">
-          <label>{i18n.t("入口名称", "Name")}<input maxlength="19" bind:value={form.name} /></label>
-          <label>{i18n.t("副标题", "Subtitle")}<input maxlength="35" bind:value={form.subtitle} /></label>
+          <label>{i18n.t("入口名称", "Name")}<input type="text" maxlength="19" bind:value={form.name} /></label>
+          <label>{i18n.t("副标题", "Subtitle")}<input type="text" maxlength="35" bind:value={form.subtitle} /></label>
         </div>
         <small class:invalid={!valid}>{i18n.t("两项必填，支持英文、数字及半角符号，分别最多 19 和 35 个字符。", "Use printable ASCII for both fields, up to 19 and 35 characters.")}</small>
         {#each ["icon", "portrait"] as kind}
@@ -148,15 +150,15 @@
   .entry div,.mini div { min-width:0; flex:1; overflow-wrap:anywhere }
   .mini { background:linear-gradient(135deg,#fff,#e6e9ff); color:#242740; border:1px solid #d9cfa8 }
   .mini img { width:28%; max-width:86px; aspect-ratio:316/730; border-radius:45px 45px 8px 8px }
-  .mini span { display:block; margin-top:10px; height:22px; background:#fff; border:1px solid #d7dfef; border-radius:6px }
-  .mini span:first-of-type { background:#d5dfff }
+  .mini span { display:block; margin-top:8px; font-size:12px; padding:6px 10px; background:#fff; border:1px solid #d7dfef; border-radius:6px }
+  .mini span:first-of-type { background:#d5dfff; color:#3358bb; font-weight:600 }
   @media(prefers-reduced-motion:no-preference) {
     .mini:not(.still) span { animation:enter 160ms ease-out }
   }
   @keyframes enter { from { transform:translateX(10px); opacity:.35 } }
   fieldset { border:0; margin:0; padding:0; min-width:0 }
-  .pair { display:grid; grid-template-columns:1fr 1.4fr; gap:14px }
-  .pair input { display:block; min-width:0; width:100%; margin-top:6px }
+  .pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:14px }
+  .pair input { box-sizing:border-box; display:block; min-width:0; width:100%; margin-top:6px }
   .pick { position:relative; overflow:hidden; cursor:pointer; font-weight:600; color:var(--accent,#0672dc) }
   .pick:focus-within { outline:2px solid currentColor }
   .pick input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer }
