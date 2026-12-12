@@ -92,6 +92,8 @@ static const uint32_t TONE_DOT[] = { TG_UI_DOT_GREY, TG_UI_DOT_GREEN, TG_UI_DOT_
 static char g_str[2 * MAX_ROWS + 16][256];
 static size_t g_strn;
 static int g_error_total, g_nerr;
+static off_t g_session_offset = -1;
+static int g_history;
 static log_line g_errors[TG_HOME_ERRORS];
 
 static const char *strf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -645,10 +647,22 @@ static int refresh_source(int src) {
     }
     s->errors = s->nrecent = 0;
     s->last.msg = NULL;
-    if (src == 0) g_ncomp = 0;
+    if (src == 0) { g_ncomp = 0; g_session_offset = -1; }
     for (char *p = s->tail; p < s->tail + s->len; p += strlen(p) + 1) {
         if (!*p) continue;
         log_line l = parse_line(src, p);
+        /* Explicit starts, updates and reloads start a new view. A crash
+         * respawn and the health check must not clear this run's errors. */
+        if (src == 0 && *l.stamp && p[25] == 'I' && !strcmp(l.comp, "tgd") &&
+            (!strncmp(l.msg, "boot: ", 6) || !strncmp(l.msg, "start: ", 7))) {
+            const char *event = strchr(l.msg, ' ') + 1;
+            if (strstr(event, "starting dji_glasses with ") == event ||
+                strstr(event, "reloading the UI (") == event || strstr(event, "switching to v") == event) {
+                g_session_offset = l.id.offset;
+                s->errors = s->nrecent = 0;
+                s->last.msg = NULL;
+            }
+        }
         if (src == 0 && *l.comp && g_ncomp < MAX_COMPONENTS && !component_index(l.comp)) strcpy(g_comp[g_ncomp++], l.comp);
         if (l.level != 2) continue;
         s->errors++;
@@ -699,6 +713,7 @@ static void filter_lines(void) {
         while (p > s->tail && p[-1]) p--;
         log_line l = parse_line(g_src, p);
         end = p;
+        if (g_src == 0 && !g_history && l.id.offset < g_session_offset) break;
         if (l.level < g_lvl || (*g_filter && strcmp(l.comp, g_filter))) continue;
         if (g_nlog < LOG_LINES) g_log[g_nlog++] = l;
         ring[n++ % LOG_LINES] = l;
@@ -717,7 +732,8 @@ static int log_pills(void) { return g_src == 0 ? 3 : 2; }
 
 static void build_logs(frame_t *f) {
     if (g_view_dirty) filter_lines();
-    add(f, (tg_ui_item){ .label = source_name(g_src), .kind = TG_ITEM_FILTER });
+    const int current = g_src == 0 && !g_history && g_session_offset >= 0;
+    add(f, (tg_ui_item){ .label = current ? "本次启动" : source_name(g_src), .kind = TG_ITEM_FILTER });
     add(f, (tg_ui_item){ .label = LEVEL_NAMES[g_lvl], .kind = TG_ITEM_FILTER });
     if (g_src == 0) add(f, (tg_ui_item){ .label = *g_filter ? g_filter : "All mods", .kind = TG_ITEM_FILTER });
     f->first_line = f->n;
@@ -966,11 +982,14 @@ static int page_key(tg_ui *ui, console_t *c, int key) {
 
 static int logs_key(tg_ui *ui, int row) {
     if (row == 0) {
-        const char *opts[TG_HOME_SOURCES];
-        for (int i = 0; i < g_nsources; i++) opts[i] = source_name(i);
-        int to = tg_ui_dropdown(ui, "Log", opts, g_nsources, g_src);
+        const int extra = g_session_offset >= 0;
+        const char *opts[TG_HOME_SOURCES + 1] = { "本次启动" };
+        for (int i = 0; i < g_nsources; i++) opts[i + extra] = source_name(i);
+        int selected = extra && !g_history && !g_src ? 0 : g_src + extra;
+        int to = tg_ui_dropdown(ui, "Log", opts, g_nsources + extra, selected);
         if (to < 0) return to == -2;
-        g_src = to;
+        g_history = extra && to == 1;
+        g_src = to < extra ? 0 : to - extra;
         g_filter[0] = 0;
     } else if (row == 1) {
         int to = tg_ui_dropdown(ui, "Level", LEVEL_NAMES, 3, g_lvl);
@@ -1077,6 +1096,7 @@ static int handle_key(tg_ui *ui, console_t *c, const frame_t *f, int key) {
     case TAB_HOME: {
         const log_line *l = &g_errors[*sel - f->first_line];
         c->tab = TAB_LOGS;
+        g_history = 0;
         g_src = l->src; g_filter[0] = 0; g_view_dirty = 1;   /* the level stays: every level shows errors */
         c->anchor[TAB_LOGS] = g_jump = l->id;
         break;

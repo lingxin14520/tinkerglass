@@ -26,6 +26,19 @@ static inline int capture_read(int fd, capture_card c, int width, int height) {
            after.x == c.x && after.y == c.y && after.w == c.w && after.h == c.h;
 }
 
+/* Avoid phase-locking with periodic repaints. Limit worker sleep to
+ * 55 ms total and never return pixels from a torn publication. */
+static inline int capture_stable(int fd, capture_card c, int width, int height,
+                                 void (*wait_ms)(unsigned)) {
+    static const unsigned delays[] = { 2, 3, 5, 7, 10, 12, 16 };
+    if (capture_read(fd, c, width, height)) return 1;
+    for (size_t i = 0; i < sizeof delays / sizeof delays[0]; i++) {
+        wait_ms(delays[i]);
+        if (capture_read(fd, c, width, height)) return 1;
+    }
+    return 0;
+}
+
 /* Opaque text and icons act as landmarks. When the card is already in the
  * scanout, leave translucent surfaces alone so they do not darken twice. */
 static inline int capture_present(const uint32_t *frame, int stride, capture_card c) {

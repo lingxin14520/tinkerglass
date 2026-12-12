@@ -319,7 +319,7 @@ static void stop_apps(void) {
 }
 
 static void restore_stock(const char *why) {
-    tgc_log('W', "tgd", "starting the stock UI (%s)", why);
+    tgc_log(strcmp(why, "session stopped") ? 'W' : 'I', "tgd", "starting the stock UI (%s)", why);
     plat_service(TG_INIT_UI_SERVICE, 1);
 }
 

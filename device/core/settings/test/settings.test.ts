@@ -663,6 +663,22 @@ const APP_LOG =
   "2026-12-06T05:30:01.000Z W stream[12] second line\n" +
   "2026-12-06T05:30:02.000Z E menu[9] third line\n";
 
+test("Logs: a new session clears old alerts without deleting history or hiding respawn failures", () => {
+  const r = withMenu();
+  const file = join(r, "data/tinkerglass/log/tinkerglass.log");
+  const boot = "2026-12-06T05:31:00.000Z I tgd[7] boot: starting dji_glasses with 6 module(s)\n";
+  const warn = "2026-12-06T05:31:01.000Z W core.display[8] capture retry\n";
+  writeFileSync(file, APP_LOG + boot + warn);
+  assert.equal(of(last(r, "BACK"), K.ALERT).length, 0);
+  assert.deepEqual(of(last(r, LOGS), K.LOG).map(i => i.label), ["core.display: capture retry"]);
+  assert.ok(of(last(r, LOGS + ",OK,DOWN,OK"), K.LOG).some(i => i.label === "menu: third line"));
+  const failure = "2026-12-06T05:31:02.000Z E tgd[7] crash\n2026-12-06T05:31:40.000Z I tgd[7] boot: healthy (pid=9)\n";
+  writeFileSync(file, APP_LOG + boot + warn + failure);
+  assert.equal(of(last(r, "BACK"), K.ALERT).length, 1);
+  writeFileSync(file, APP_LOG + boot + warn + failure + "2026-12-06T05:32:00.000Z I tgd[7] boot: reloading the UI (settings changed)\n");
+  assert.equal(of(last(r, LOGS), K.LOG).length, 0);
+});
+
 test("Logs: warnings and errors by default, each level in its own colour", () => {
   const r = withMenu();
   writeFileSync(join(r, "data/tinkerglass/log/tinkerglass.log"), APP_LOG);

@@ -8,6 +8,18 @@ static void publish(int fd, const void *data, size_t n) {
     assert(pwrite(fd, data, n, 0) == (ssize_t)n);
 }
 
+static unsigned waited;
+static int fd_to_finish = -1;
+static tg_popup_hdr *publishing;
+static void repaint(unsigned ms) {
+    waited += ms;
+    if (fd_to_finish >= 0 && waited >= 25) {
+        publishing->seq++;
+        publish(fd_to_finish, publishing, sizeof *publishing);
+        fd_to_finish = -1;
+    }
+}
+
 int main(void) {
     enum { W = 8, H = 6, N = 8 };
     FILE *f = tmpfile();
@@ -41,7 +53,13 @@ int main(void) {
     h->seq++;
     publish(fd, h, n);
     assert(!capture_read(fd, c, W, H));
-    h->seq++;
+    assert(!capture_stable(fd, c, W, H, repaint) && waited == 55);
+    waited = 0;
+    fd_to_finish = fd;
+    publishing = h;
+    assert(capture_stable(fd, c, W, H, repaint) && waited == 27);
+    waited = 0;
+    assert(capture_stable(fd, c, W, H, repaint) && waited == 0);
     h->x++;
     publish(fd, h, n);
     assert(!capture_read(fd, c, W, H));

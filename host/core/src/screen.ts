@@ -21,7 +21,9 @@ export async function screenshot(dev: Device, opts: { scale?: number; opaque?: b
   const want = SCALES.includes(opts.scale ?? 1) ? (opts.scale ?? 1) : 1;
   const req = devPath("run", device.files.screencap_req), cap = devPath("run", device.files.screencap);
   const err = `${cap}.err`;
-  await dev.sh(`rm -f ${shq(cap)} ${shq(err)}; echo ${want} > ${shq(req)}`);
+  const request = () => dev.sh(`rm -f ${shq(cap)} ${shq(err)}; echo ${want} > ${shq(req)}`);
+  await request();
+  let retried = false;
   const end = Date.now() + (opts.timeoutMs ?? 5000);
   let ready = false;
   while (!ready && Date.now() < end) {
@@ -29,7 +31,11 @@ export async function screenshot(dev: Device, opts: { scale?: number; opaque?: b
     // core.display answers with the picture, or with why there is none (an older one: nothing)
     const r = await dev.sh(`if [ -f ${shq(cap)} ]; then echo ok; elif [ -f ${shq(err)} ]; then cat ${shq(err)}; fi`);
     if (r.out.trim() === "ok") ready = true;
-    else if (r.out.trim()) throw new Error(`no screenshot: ${r.out.trim()}`);
+    else if (!retried && r.out.trim() === "popup snapshot unavailable, retry" && Date.now() + 120 < end) {
+      // Refresh the whole frame once, including the selected framebuffer.
+      retried = true;
+      await request();
+    } else if (r.out.trim()) throw new Error(`no screenshot: ${r.out.trim()}`);
   }
   if (!ready) throw new Error("no screenshot: is a session running with core.display? (status, logs)");
   const bgra = await dev.pull(cap);

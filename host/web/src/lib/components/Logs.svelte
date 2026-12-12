@@ -2,7 +2,33 @@
   import { app } from "#web/app.svelte.ts";
   import { i18n } from "#web/i18n.svelte.ts";
   import { devPath } from "#core/contract.ts";
-  import { collectReport } from "#core/report.ts";
+  import { ALL_LINES, collectReport } from "#core/report.ts";
+
+  import { errorLog } from "#core/error-log.ts";
+
+  let exporting = $state(false);
+  async function exportErrors() {
+    const g = app.g;
+    if (!g || exporting) return;
+    exporting = true;
+    try {
+      const logs = await g.log(ALL_LINES);
+      const status = await g.status();
+      if (g !== app.g) throw new Error(i18n.t("连接已更改，请重试。", "Connection changed. Try again."));
+      const created = new Date().toISOString();
+      const content = errorLog(logs, {
+        created, status, firmware: app.fw?.version ?? null,
+        client: "web " + (app.bundle?.meta.version ?? "?") + " (" + (app.bundle?.meta.git ?? "?") + ")",
+      }, i18n.lang);
+      const url = URL.createObjectURL(new Blob(["\uFEFF", content], { type: "text/plain;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "tinkerglass-errors-" + created.replace(/[:.]/g, "-") + ".txt";
+      try { a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 10000); }
+    } catch (e) {
+      app.error = i18n.t("错误日志导出失败 ", "Error log export failed ") + (e instanceof Error ? e.message : String(e));
+    } finally { exporting = false; }
+  }
 
   let source = $state<"tinkerglass" | "bridge" | "pc">("tinkerglass");
   let comp = $state("all");
@@ -76,6 +102,12 @@
     <button onclick={load}>{i18n.t("刷新", "Reload")}</button>
   </div>
   <pre class="log">{shown.join("\n") || i18n.t("（暂无日志）", "(empty)")}</pre>
+  <div class="row">
+    <button class="primary" onclick={exportErrors} disabled={exporting || !app.g}>
+      {exporting ? i18n.t("正在导出…", "Exporting…") : i18n.t("导出错误日志", "Export error log")}
+    </button>
+    <span class="small muted">{i18n.t("TXT 包含眼镜运行日志中的错误、警告和相邻记录，按本次启动与历史记录分组。", "TXT includes runtime errors, warnings and nearby entries, grouped by session and history.")}</span>
+  </div>
   <div class="row">
     <button onclick={copy}>{copied ? i18n.t("已复制", "Copied") : i18n.t("复制诊断报告", "Copy report")}</button>
     <button onclick={download}>{i18n.t("下载诊断报告", "Download report")}</button>

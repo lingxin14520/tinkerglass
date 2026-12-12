@@ -989,17 +989,15 @@ static void screencap_refuse(const char *why) {
     TG_LOG(H, TG_WARN, "screencap: %s", why);
 }
 
+static void capture_wait(unsigned ms) { usleep(ms * 1000); }
+
 /* The worker owns g_pm until it queues popup_remove. During capture it
  * cannot queue a removal. Verify the owner and inode again after copying. */
 static int capture_popup(popmap *pm, uint32_t *copy) {
     capture_card c = { pm->x, pm->y, pm->w, pm->h, NULL };
     c.pixels = malloc((size_t)c.w * c.h * sizeof *c.pixels);
     if (!c.pixels) return -1;
-    int ok = 0;
-    for (int i = 0; i < 6 && !ok; i++) {
-        if (i) usleep(3000);
-        ok = capture_read(pm->fd, c, TG_SCREEN_W, TG_SCREEN_H);
-    }
+    int ok = capture_stable(pm->fd, c, TG_SCREEN_W, TG_SCREEN_H, capture_wait);
     struct stat st;
     int current = stat(g_pop, &st) == 0 && st.st_ino == pm->ino && lock_held(g_pop_lock, "popup");
     if (ok && current) {
