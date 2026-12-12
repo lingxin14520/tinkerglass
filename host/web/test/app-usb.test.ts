@@ -75,6 +75,32 @@ test("losing a control link cannot fall back to another pair of goggles' ADB set
   await app.reconnect();
   assert.equal(app.usb, b);
   assert.equal(await password(), "fixture-b");
+  await t.test("remote screen borrows ADB for the linked goggles and restores the control link", async (t) => {
+    const { WebAdbDevice } = await import("../src/lib/webadb.ts");
+    const screen = new AdbFixture(b);
+    const connect = t.mock.method(WebAdbDevice, "connect", async (pick: boolean, expected?: USBDevice) => {
+      assert.equal(pick, false);
+      assert.equal(expected, b);
+      return asAdb(screen);
+    });
+    assert.equal(app.dev, null);
+    await app.screenAdb(async dev => {
+      assert.equal(dev, asAdb(screen));
+      assert.equal(dev, app.dev);
+      assert.equal(screen.closes, 0);
+    });
+    assert.equal(screen.closes, 1);
+    assert.equal(app.dev, null);
+    assert.equal(app.link, b.fixtureLink);
+    await assert.rejects(app.screenAdb(async () => { throw Error("capture timeout"); }), /capture timeout/);
+    assert.equal(screen.closes, 2);
+    assert.equal(app.dev, null);
+    app.lost = true;
+    await assert.rejects(app.screenAdb(async () => assert.fail("disconnected")), /unavailable/);
+    app.lost = false;
+    assert.equal(connect.mock.callCount(), 2);
+    connect.mock.restore();
+  });
   const keptAfterAdopt = app.dev;
   loseLink();
   assert.equal(await password(), undefined);

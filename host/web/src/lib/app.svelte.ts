@@ -283,23 +283,46 @@ class App {
     }
   }
 
+  // A screen capture may still be releasing ADB after the tab was closed.
+  private screenPending?: Promise<void>;
+  screenAdb = (work: (dev: WebAdbDevice) => Promise<void>) => {
+    const pending = this.withAdb(work, true);
+    this.screenPending = pending;
+    return pending.finally(() => {
+      if (this.screenPending === pending) this.screenPending = undefined;
+    });
+  };
+
   /** ADB for one operation. With the link in use, ADB is connected for it and released right
    *  after (ya-webadb closes the whole USB device), then the link is opened again. */
-  private async withAdb<T>(fn: (dev: WebAdbDevice) => Promise<T>): Promise<T> {
+  private async withAdb<T>(fn: (dev: WebAdbDevice) => Promise<T>, screen = false): Promise<T> {
+    const expected = this.usb;
+    if (this.screenPending) {
+      await this.screenPending.catch(() => {});
+      if (this.usb !== expected || this.disconnected || this.lost) throw new Error("Screen connection changed");
+    }
+    if (screen && (this.lost || this.disconnected || this.busy || this.usb !== expected || (!this.dev && !expected)))
+      throw new Error("Screen connection unavailable");
     const own = !this.dev;
     if (own) {
       this.log("connecting ADB for this step…");
       const d = await WebAdbDevice.connect(false, this.usb ?? undefined);
+      if (screen && (this.disconnected || this.lost || this.usb !== expected || this.dev)) {
+        await d.close().catch(() => {});
+        throw new Error("Screen connection changed");
+      }
       if (!this.link) this.adopt(d);
       else this.dev = d;
     }
+    const active = this.dev!;
     try {
-      return await fn(this.dev!);
+      return await fn(active);
     } finally {
       // also when ADB was the only way in (the mods were stopped): in the tinkerglass mode the
       // link takes over once the mods answer
       if (this.usb && !this.devMode && (own || !this.link)) {
-        if (await this.tinkerglassDevice()) await this.releaseAdb();
+        const control = await this.tinkerglassDevice();
+        if (control && (!screen || (this.dev === active && !this.disconnected && !this.lost))) await this.releaseAdb();
         else if (!this.link && this.status?.usb?.active)
           this.log("control link: the tinkerglass USB mode is active but no control interface is granted; staying on ADB");
       }

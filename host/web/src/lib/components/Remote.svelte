@@ -1,6 +1,8 @@
 <script lang="ts">
   // Goggles Screen Capture & Live Cast to PC (with PNG snapshot, fullscreen, and optional remote controls).
-  import { onDestroy } from "svelte";
+  import { onMount } from "svelte";
+  import { RemoteSession } from "#web/remote-session.ts";
+  import type { WebAdbDevice } from "#web/webadb.ts";
   import { app } from "#web/app.svelte.ts";
   import { i18n } from "#web/i18n.svelte.ts";
   import { toasts } from "#web/toast.svelte.ts";
@@ -10,17 +12,37 @@
   let canvas: HTMLCanvasElement | undefined = $state();
   let frame: HTMLDivElement | undefined = $state();
   let live = $state(false);
-  let intervalMs = $state(120);
+  let intervalMs = $state(250);
   let scale = $state<1 | 2>(2);
   let showPad = $state(true);
   let shot = $state<{ w: number; h: number; at: number; ms: number } | null>(null);
   let note = $state<string | null>(null);
   let pressed = $state<KeyName | null>(null);
   let busy = $state(false);
-  let alive = true;
-  let queue: Promise<unknown> = Promise.resolve();
+  let mounted = false;
+  let flash: ReturnType<typeof setTimeout> | undefined;
+  const connected = $derived(!app.lost && !app.disconnected && !!(app.usb || app.dev));
+  const ready = $derived(connected && !!app.status?.session.running && !app.busy);
+  const problem = $derived(!connected
+    ? i18n.t("眼镜连接已断开，请重新连接 USB。", "Goggles disconnected. Reconnect USB.")
+    : !app.status?.session.running
+      ? i18n.t("请先启动模组，再抓取眼镜画面。", "Start the mods before capturing the screen.")
+      : note);
 
-  const serial = <T,>(fn: () => Promise<T>) => (queue = queue.then(fn, fn)) as Promise<T>;
+  function failure(e: unknown) {
+    live = false;
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/ADB is in use|claim interface/i.test(msg))
+      note = i18n.t("ADB 被占用，请关闭其他控制台或调试工具后重试。", "ADB is busy. Close other consoles or debugging tools and retry.");
+    else if (/not in ADB mode|no goggles in ADB mode/i.test(msg))
+      note = i18n.t("USB 已连接，但当前眼镜的 ADB 接口不可用。请断开控制台并重新连接眼镜。", "USB is connected, but ADB is unavailable. Disconnect and reconnect the goggles.");
+    else if (/^no screenshot: is a session/i.test(msg))
+      note = i18n.t("画面读取超时，请检查模组运行状态后重试。", "Capture timed out. Check the mods and retry.");
+    else note = msg;
+  }
+
+  const remote = new RemoteSession<WebAdbDevice>(app.screenAdb, () => intervalMs, failure, v => { busy = v; });
+  const current = (dev: WebAdbDevice) => mounted && ready && app.dev === dev;
 
   function draw(s: Shot) {
     if (!canvas) return;
@@ -33,75 +55,59 @@
     );
   }
 
-  async function refresh(customScale?: number) {
-    if (!app.dev) {
-      note = i18n.t("未检测到 ADB 连接，请确认眼镜已通过 USB 连接。", "No ADB connection.");
-      return;
-    }
-    busy = true;
+  async function capture(dev: WebAdbDevice, hd = false) {
+    if (!current(dev)) return;
     const t0 = performance.now();
-    try {
-      const s = await serial(() => screenshot(app.dev!, { scale: customScale ?? scale }));
-      draw(s);
-      shot = { w: s.w, h: s.h, at: Date.now(), ms: Math.round(performance.now() - t0) };
-      note = null;
-    } catch (e) {
-      note = e instanceof Error ? e.message : String(e);
-      live = false;
-    } finally {
-      busy = false;
+    const s = await screenshot(dev, { scale: hd ? 1 : scale });
+    if (!current(dev)) return;
+    draw(s);
+    shot = { w: s.w, h: s.h, at: Date.now(), ms: Math.round(performance.now() - t0) };
+    note = null;
+    if (hd && canvas) {
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `goggles-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+      a.click();
+      toasts.show(i18n.t(`已生成截图（${s.w}×${s.h}）`, `Created ${s.w}×${s.h} PNG`), "success");
     }
   }
 
-  async function press(k: KeyName) {
-    if (!app.dev) return;
+  function refresh() {
+    if (!ready || busy) return;
+    note = null;
+    remote.run(dev => capture(dev));
+  }
+
+  function press(k: KeyName) {
+    if (!ready) return;
+    clearTimeout(flash);
     pressed = k;
-    setTimeout(() => { if (pressed === k) pressed = null; }, 260);
-    try {
-      await serial(() => pressKeys(app.dev!, [k]));
-      if (!live) setTimeout(() => void refresh(), 280);
-    } catch (e) {
-      note = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  async function loop() {
-    while (alive && live) {
-      await refresh();
-      if (!alive || !live) break;
-      await new Promise((r) => setTimeout(r, intervalMs));
-    }
+    flash = setTimeout(() => { pressed = null; }, 260);
+    remote.run(async dev => {
+      if (!current(dev)) return;
+      await pressKeys(dev, [k]);
+      if (!live) {
+        await new Promise(resolve => setTimeout(resolve, 280));
+        await capture(dev);
+      }
+    });
   }
 
   function toggleLive() {
-    live = !live;
-    if (live) void loop();
+    if (live) {
+      live = false;
+      remote.pause();
+    } else if (ready) {
+      note = null;
+      live = true;
+      remote.play(dev => capture(dev));
+    }
   }
 
-  async function save() {
-    if (!app.dev) return;
-    try {
-      toasts.show(i18n.t("正在抓取 1920×1080 高清截图…", "Capturing full-resolution PNG…"), "info");
-      const s = await serial(() => screenshot(app.dev!, { scale: 1 }));
-      draw(s);
-      shot = { w: s.w, h: s.h, at: Date.now(), ms: 0 };
-      const c = document.createElement("canvas");
-      c.width = s.w;
-      c.height = s.h;
-      c.getContext("2d")?.putImageData(
-        new ImageData(new Uint8ClampedArray(s.rgba.buffer as ArrayBuffer, s.rgba.byteOffset, s.rgba.byteLength), s.w, s.h),
-        0,
-        0,
-      );
-      const a = document.createElement("a");
-      a.href = c.toDataURL("image/png");
-      a.download = `goggles-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
-      a.click();
-      toasts.show(i18n.t(`高清截图已保存（${s.w}×${s.h}）`, `Saved ${s.w}×${s.h} PNG`), "success");
-    } catch (e) {
-      note = e instanceof Error ? e.message : String(e);
-      toasts.show(i18n.t(`截图失败：${note}`, `Snapshot failed: ${note}`), "error");
-    }
+  function save() {
+    if (!ready) return;
+    note = null;
+    remote.run(dev => capture(dev, true));
   }
 
   function toggleFullscreen() {
@@ -117,13 +123,32 @@
 
   function onKey(e: KeyboardEvent) {
     const k = KEYMAP[e.key];
-    if (!k || e.repeat || !frame?.contains(document.activeElement)) return;
+    if (!k || e.repeat || !frame?.contains(document.activeElement) || ((e.key === "Enter" || e.key === " ") && !document.activeElement?.classList.contains("screen"))) return;
     e.preventDefault();
     void press(k);
   }
 
-  $effect(() => { if (app.dev && canvas && !shot && !note) void refresh(); });
-  onDestroy(() => { alive = false; live = false; });
+  onMount(() => {
+    mounted = true;
+    if (ready) refresh();
+    return () => {
+      mounted = false;
+      remote.close();
+      clearTimeout(flash);
+    };
+  });
+
+  $effect(() => {
+    if (!ready) {
+      remote.cancel();
+      live = false;
+    }
+    if (!connected || !app.status?.session.running) {
+      shot = null;
+      note = null;
+      if (canvas) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  });
 
   const age = $derived(shot ? `${shot.w}×${shot.h}${shot.ms ? ` · ${shot.ms} ms` : ""}` : "");
 </script>
@@ -132,14 +157,14 @@
 
 <div class="remote">
   <div class="toolbar">
-    <button type="button" class="primary" onclick={toggleLive} disabled={!app.dev}>
+    <button type="button" class="primary" onclick={toggleLive} disabled={!live && !ready}>
       <span class="dot-inline" class:on={live} class:pulse={live}></span>
       {live ? i18n.t("停止实时投屏", "Stop live view") : i18n.t("持续读取眼镜画面（实时投屏）", "Start live view")}
     </button>
-    <button type="button" onclick={() => refresh()} disabled={busy || !app.dev}>
+    <button type="button" onclick={() => refresh()} disabled={busy || !ready}>
       {i18n.t("抓取一帧", "Grab frame")}
     </button>
-    <button type="button" onclick={save} disabled={!app.dev}>
+    <button type="button" onclick={save} disabled={!ready}>
       {i18n.t("保存高清截图 (PNG)", "Save HD PNG")}
     </button>
     <button type="button" class="ghost" onclick={toggleFullscreen}>
@@ -166,16 +191,16 @@
   </div>
 
   <div class="frame" bind:this={frame}>
-    <button class="screen" onclick={() => refresh()} aria-label={i18n.t("眼镜画面：点击刷新，支持方向键/回车/退格键遥控", "Goggles screen: click to refresh")}>
-      <canvas bind:this={canvas} width="960" height="540" class:dim={!!note}></canvas>
+    <button class="screen" disabled={!ready} onclick={() => refresh()} aria-label={i18n.t("眼镜画面：点击刷新，支持方向键/回车/退格键遥控", "Goggles screen: click to refresh")}>
+      <canvas bind:this={canvas} width="960" height="540" class:dim={!!problem}></canvas>
     </button>
 
-    {#if note}
+    {#if problem}
       <div class="empty">
-        <p>{note}</p>
+        <p role="status">{problem}</p>
         <div class="row">
-          <button onclick={() => refresh()}>{i18n.t("重试抓取", "Try again")}</button>
-          {#if !app.status?.session.running}
+          <button onclick={refresh} disabled={!ready || busy}>{i18n.t("重试抓取", "Try again")}</button>
+          {#if connected && !app.status?.session.running}
             <button class="primary" onclick={app.restart} disabled={!!app.busy}>{i18n.t("启动模组", "Start the mods")}</button>
           {/if}
         </div>
@@ -183,19 +208,20 @@
     {/if}
 
     <div class="bar">
-      <button class="chip" class:on={live} onclick={toggleLive} aria-pressed={live}>
+      <button class="chip" class:on={live} onclick={toggleLive} aria-pressed={live} disabled={!live && !ready}>
         <span class="dot" class:pulse={live}></span>{live ? i18n.t("实时投屏中", "Live") : i18n.t("已暂停", "Paused")}
       </button>
-      <button class="chip" onclick={() => refresh()} disabled={busy} title={i18n.t("立即抓取一帧", "Refresh now")} aria-label={i18n.t("刷新", "Refresh")}>
+      <button class="chip" onclick={() => refresh()} disabled={busy || !ready} title={i18n.t("立即抓取一帧", "Refresh now")} aria-label={i18n.t("刷新", "Refresh")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
       </button>
-      <button class="chip" onclick={save} title={i18n.t("保存 1080p PNG 截图", "Save full-size PNG")} aria-label={i18n.t("保存截图", "Save PNG")}>
+      <button class="chip" onclick={save} disabled={!ready} title={i18n.t("保存 1080p PNG 截图", "Save full-size PNG")} aria-label={i18n.t("保存截图", "Save PNG")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" /></svg>
       </button>
+      {#if busy && !shot && !problem}<span class="meta" role="status">{i18n.t("正在读取画面…", "Reading screen…")}</span>{/if}
       {#if age}<span class="meta">{age}</span>{/if}
     </div>
 
-    {#if showPad}
+    {#if showPad && ready && !problem}
       <div class="controls">
         <button class="back" class:hit={pressed === "BACK"} onclick={() => press("BACK")} aria-label={i18n.t("返回", "Back")} title={i18n.t("返回 (Backspace)", "Back (Backspace)")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
