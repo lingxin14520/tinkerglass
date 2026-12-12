@@ -370,6 +370,7 @@ static void stay_awake(int on)
 /* ---- is an O4 aircraft flying? (UI thread, 4 times a second) --------------
  * DJI's own summary for the OSD. Seen with an O4 Pro: it follows arming and disarming within half a second. */
 static int g_flying;
+static int g_aircraft_state = -1;
 static volatile int g_watch_ready;
 static struct { void *status, *status_class; int (*connected)(void *), (*motors)(void *); } A;
 
@@ -391,14 +392,21 @@ static void watch_aircraft(void *root)
     static int64_t next, until;
     if (!__atomic_load_n(&g_watch_ready, __ATOMIC_ACQUIRE)) return;
     const int64_t now = mono_ms();
-    if (now < next || !A.motors || !g_auto_object || !root || !child(root, U.osd, 0)) return;
+    if (now < next) return;
+    if (!A.motors || !g_auto_object || !root || !child(root, U.osd, 0)) {
+        __atomic_store_n(&g_aircraft_state, -1, __ATOMIC_RELAXED);
+        return;
+    }
     next = now + 250;
     if (g_refused && now >= g_refused) { g_refused = 0; toast_again(root); }
     void *s = g_auto_object(A.status, A.status_class);      /* with analog on there is no aircraft, unless that failed */
-    __atomic_store_n(&g_flying, s ? stock_ui_is_flying(A.connected(s) & 0xff, A.motors(s) & 0xff, now, &until) : 0, __ATOMIC_RELAXED);
+    const int flying = s ? stock_ui_is_flying(A.connected(s) & 0xff, A.motors(s) & 0xff, now, &until) : 0;
+    __atomic_store_n(&g_flying, flying, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_aircraft_state, s ? flying : -1, __ATOMIC_RELAXED);
 }
 
 int stock_ui_flying(void) { return __atomic_load_n(&g_flying, __ATOMIC_RELAXED); }
+int stock_ui_aircraft_state(void) { return __atomic_load_n(&g_aircraft_state, __ATOMIC_RELAXED); }
 
 static void refuse_with(const char *why)
 {

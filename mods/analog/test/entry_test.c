@@ -15,6 +15,7 @@
 static int fake_analog = 1;
 int stock_ui_analog(void) { return fake_analog; }
 int stock_ui_flying(void) { return 0; }
+int stock_ui_aircraft_state(void) { return -1; }
 void stock_ui_set(int analog, int connecting, const char *message) { (void)analog; (void)connecting; (void)message; }
 void stock_ui_refuse_later(const char *why) { (void)why; }
 
@@ -222,6 +223,8 @@ int main(void)
     CHECK(strstr(home, "tone=grey\nvalue=Off\ndetail=R5  \xc2\xb7  5806 MHz\n"), "off: the remembered channel");
     test_home(home, sizeof home, tuned, "", 0, 0, 1, 0);
     CHECK(strstr(home, "detail=O4 armed\n"), "off while an O4 aircraft is armed");
+    test_home(home, sizeof home, tuned, "", 0, 0, -1, 0);
+    CHECK(strstr(home, "detail=O4 status unknown\n"), "no O4 observation: do not imply the aircraft's state is known");
     test_home(home, sizeof home, tuned, "", 0, 1, 0, 0);
     CHECK(strstr(home, "tone=amber\nvalue=Starting\xe2\x80\xa6\n"), "analog was on last: starting until the service runs");
     test_home(home, sizeof home, tuned, "state=starting\nlink=0\n", 1, 0, 0, 0);
@@ -237,9 +240,11 @@ int main(void)
     test_home(home, sizeof home, tuned, "state=viewing\nlink=0\nvideo=0\nchannel=R5\nfreq_mhz=5806\n", 1, 0, 0, 0);
     CHECK(strstr(home, "tone=amber\nvalue=R5  \xc2\xb7  5806 MHz\ndetail=No video\n"), "no video");
     test_home(home, sizeof home, tuned, "state=digital\nlink=0\n", 1, 0, 0, 0);
-    CHECK(strstr(home, "value=Stopping\xe2\x80\xa6\n"), "the service on its way out");
+    CHECK(strstr(home, "value=Stopping\xe2\x80\xa6\ndetail=Returning to O4\n"), "stopping does not confirm restoration");
+    test_home(home, sizeof home, tuned, "state=failed\nlink=0\n", 1, 0, 0, 0);
+    CHECK(strstr(home, "tone=red\nvalue=Failed\ndetail=Check O4 status\n"), "failure before the service releases its lock");
     test_home(home, sizeof home, tuned, "", 0, 0, 0, 1);
-    CHECK(strstr(home, "tone=red\nvalue=Failed\ndetail=Back to O4\n"), "the service gave up");
+    CHECK(strstr(home, "tone=red\nvalue=Failed\ndetail=Check O4 status\n"), "a failed service does not confirm restoration");
 
     if (fails) { printf("%d FAILURE(S)\n", fails); return 1; }
     printf("entry_test: OK (freshness + armed + the entry table + tune)\n");

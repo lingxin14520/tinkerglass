@@ -175,6 +175,7 @@ int main(int argc,char **argv)
         tg_ui_present(ui);
 
         int k = tg_ui_key(ui, -1);
+        if (tg_ui_close_clicked(ui, k)) break;
         if (k == TG_UI_POINTER) {
             int area, index;
             if (tg_ui_pointer_target(ui, &area, &index) && area == 1 && index >= 0 && index < g_napps) {

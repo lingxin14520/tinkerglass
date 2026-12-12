@@ -58,9 +58,10 @@ function root(opts: { conf?: string; status?: string; scan?: string | null; scan
   return r;
 }
 
-function run(r: string, keys: string, args: string[] = [], text?: string): void {
+function run(r: string, keys: string, args: string[] = [], text?: string, expireSearch = false): void {
   const p = spawnSync(BIN, args, {
-    env: { ...process.env, TG_ROOT: r, TG_UI_KEYS: keys, TG_UI_FONTS: join(REPO, "device/lib/ui/font"), ...(text ? { TG_UI_TEXT: text } : {}) },
+    env: { ...process.env, TG_ROOT: r, TG_UI_KEYS: keys, TG_UI_FONTS: join(REPO, "device/lib/ui/font"),
+      ...(text ? { TG_UI_TEXT: text } : {}), TG_TEST_SEARCH_TIMEOUT: expireSearch ? "1" : undefined },
     encoding: "utf8", timeout: 20000,
   });
   assert.equal(p.status, 0, `channels failed:\n${p.stdout ?? ""}${p.stderr ?? ""}`);
@@ -175,6 +176,37 @@ const labels = (screen: string[]) => rows(screen).map((i) => i.label);
 const ON_AIR = "mode=1\nlocked=1\nband=R\nchannel=4\nfreq_mhz=5806\nscan_bands=0\n";
 const LAST_B3 = "mode=0\nlocked=1\nband=B\nchannel=2\nfreq_mhz=5771\nscan_bands=0\n";
 
+test("video without a link flag blocks automatic search and still needs two confirmations", () => {
+  const r = root({ conf: ON_AIR, status: STATUS(0) + "video=1\n", scan: SCAN, scanAgeMin: FRESH_MIN + 1 });
+  const text = join(r, "ui.txt");
+  run(r, "OK,EXIT", [], text);
+  assert.equal(cmd(r), "");
+  assert.equal(screens(text).at(-1)![0], "screen\tAnalog channels\tOn air: OK again\t1");
+  run(r, "OK,OK,BACK");
+  assert.equal(cmd(r), "search all\nset-mode analog band R ch 5 freq 5806\n");
+});
+
+test("closing the list ignores subsequent input, including a channel pick", () => {
+  const r = root({ conf: LAST_B3, scan: SCAN });
+  run(r, "CLICK:1520:110,DOWN,OK");
+  assert.equal(cmd(r), "");
+});
+
+test("Back or close during automatic search restores the previous mode without another key", () => {
+  for (const key of ["BACK", "CLICK:1520:110"]) {
+    const r = root({ conf: ON_AIR, status: STATUS(0), scan: SCAN, scanAgeMin: FRESH_MIN + 1 });
+    run(r, `${key},DOWN,DOWN,OK`);
+    assert.equal(cmd(r), "search all\nset-mode analog band R ch 5 freq 5806\n");
+    assert.equal(conf(r), ON_AIR);
+  }
+});
+
+test("close during an entry search leaves before the next key and restores the current mode", () => {
+  const r = root({ conf: LAST_B3, scan: SCAN });
+  run(r, "CLICK:1520:110,TIMEOUT,DOWN,OK", ["--entry-search"], undefined, true);
+  assert.equal(cmd(r), "set-mode digital\n");
+});
+
 test("a console page: the search first and focused, the channels with video strongest first, the rest on request", () => {
   const r = root({ conf: ON_AIR, scan: SCAN });
   const text = join(r, "ui.txt");
@@ -240,7 +272,8 @@ test("results without any video: a note, the remembered channel, and the rest be
 test("no results at all: the page says so and has only the search", () => {
   const r = root({ conf: "mode=0\nlocked=0\n", scan: null, setting: "search_on_open=0\n" });
   const text = join(r, "ui.txt");
-  run(r, "EXIT", [], text);
+  run(r, "TIMEOUT,EXIT", [], text, true);
+  assert.equal(screens(text).at(-1)![0], "screen\tAnalog channels\tSearch timed out\t1");
   assert.deepEqual(labels(screens(text).at(-1)!), ["Search", "No channels yet"]);
 });
 
@@ -310,12 +343,14 @@ test("search_on_open off: only the very first entry searches by itself", () => {
   assert.equal(searches(remembered), false);
 });
 
-test("after a search the cursor stays on it: another is one OK away", () => {
+test("a timeout keeps the old list and focus on Search, with an explicit warning", () => {
   const r = root({ conf: "mode=0\nlocked=0\n", status: STATUS(), scan: SCAN });
   const text = join(r, "ui.txt");
-  run(r, "OK,EXIT", [], text);   // the radio does not answer: the wait runs out and shows the list again
+  run(r, "OK,TIMEOUT,EXIT", [], text, true);
   assert.equal(cmd(r), "search all\nset-mode digital\n");
   const last = screens(text).at(-1)!;
+  assert.equal(last[0], "screen\tAnalog channels\tSearch timed out\t1");
+  assert.equal(rows(last)[2].label, "R5  ·  5806 MHz");
   assert.equal(rows(last)[0].selected, true);
   assert.equal(rows(last).filter((i) => i.selected).length, 1);
 });

@@ -58,11 +58,17 @@ int tg_ui_present(tg_ui *ui);                     /* 0 ok */
 /* Next key, waiting up to timeout_ms (-1 = forever). TG_UI_NONE on timeout. */
 int tg_ui_key(tg_ui *ui, int timeout_ms);
 /* Targets use absolute canvas coordinates, including the popup's origin.
- * tg_ui_pane registers rail (area 0) and content (area 1); modals replace them.
+ * tg_ui_pane registers tabs (area 0), content (area 1) and close (area 3).
+ * Modals replace them with their own controls (area 2).
  * Custom layouts must reset and register their own visible controls per frame. */
 void tg_ui_targets_clear(tg_ui *ui);
 void tg_ui_target_rect(tg_ui *ui, int area, int index, int x, int y, int w, int h);
 int tg_ui_pointer_target(tg_ui *ui, int *area, int *index);
+enum { TG_UI_CLOSE_AREA = 3 };
+static inline int tg_ui_close_clicked(tg_ui *ui, int key) {
+    int area;
+    return key == TG_UI_POINTER && tg_ui_pointer_target(ui, &area, 0) && area == TG_UI_CLOSE_AREA;
+}
 
 /* ---- drawing ---------------------------------------------------------- */
 void tg_ui_gradient(tg_ui *ui, uint32_t top, uint32_t bottom);
@@ -140,7 +146,7 @@ typedef struct {
     int focus;            /* 0 the rail takes the keys, 1 the content */
     int dim_rail;         /* a page over the rail: it is shown but not reachable */
     tg_ui_head head;
-    const tg_ui_line *live;  /* up to two live lines at the rail's foot */
+    const tg_ui_line *live;  /* up to two live readings in the title bar */
     int nlive;
     const tg_ui_item *items;
     int n, sel;

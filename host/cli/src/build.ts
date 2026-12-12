@@ -119,7 +119,7 @@ export function modsForBuild<T extends { manifest: Manifest }>(
   const byId = new Map(mods.map((m) => [m.manifest.id, m.manifest]));
   const carried = new Set( mods.filter(({ manifest }) =>
     (!isExperimental(manifest) ||
-      ((manifest.id === "analog" || manifest.id === "app_manager") && manifest.schema === 3 && manifest.maturity === "beta") ||
+      (manifest.id === "analog" && manifest.schema === 3 && manifest.maturity === "beta") ||
       !!opts.experimental || !!opts.only?.includes(manifest.id)) &&
     (!opts.only || isCore(manifest.id) || opts.only.includes(manifest.id))).map((m) => m.manifest.id));
   const add = (id: string) => {
@@ -131,7 +131,7 @@ export function modsForBuild<T extends { manifest: Manifest }>(
 }
 
 /** The version a build gets: package.json's, plus TG_VERSION_SUFFIX when set (CI uses
- * `pr-<n>-<commit>` and `dev-<commit>` to distinguish builds from releases and each other). */
+ * `pr-<n>-<commit>` and `dev-<run>-<commit>` to distinguish builds from releases and each other). */
 export function buildVersion(root: string): string {
   const base = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }).version;
   const suffix = process.env.TG_VERSION_SUFFIX?.trim();

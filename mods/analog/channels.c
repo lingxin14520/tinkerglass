@@ -9,7 +9,7 @@
  *                     last two columns in both layouts the radio writes)
  *   analog.conf       key=value, kept across updates: mode, band, channel
  *                     (0-based), freq_mhz, locked, scan_bands; unknown keys pass through
- *   analog.status     link
+ *   analog.status     link, video
  *   flying            there while an O4 aircraft is armed
  *   analog.cmd        appended: "set-mode analog band R ch 5 freq 5806",
  *                     "set-mode digital", "search all|common"
@@ -57,9 +57,6 @@ typedef struct { int band, ch, freq, dbm, hit, rms, unseen; } ent_t;   /* unseen
 typedef struct { int n, hits; ent_t e[SCAN_MAX]; } scan_t;
 
 typedef struct { int mode, locked, band, channel, freq, scan_bands; } conf_t;
-/* The radio's status has no mode: link (a carrier). Analog-on is the
- * conf's mode, the UI's own record of what it switched. */
-typedef struct { int link, armed; } status_t;
 
 /* ---- key=value text ------------------------------------------------------ */
 
@@ -328,13 +325,13 @@ static void draw(tg_ui *ui, const conf_t *c, const scan_t *sc, const list_t *l, 
 /* Wait for the radio to replace scan-results.txt (it writes the new file by
  * rename), with the seconds elapsed on the search row: a search is long enough that
  * the user needs to see it moving. EXIT (a stop) or BACK aborts.
- * 0 done or timed out, -1 aborted. */
-static int wait_search(tg_ui *ui, const char *scan_p, const conf_t *c, const scan_t *sc, const list_t *l, int picture)
+ * 0 done, 1 timed out, -1 aborted. */
+static int wait_search(tg_ui *ui, const char *scan_p, const conf_t *c, const scan_t *sc, const list_t *l, view_t *page)
 {
     struct stat before;
     if (stat(scan_p, &before) != 0) memset(&before, 0, sizeof before);
     int64_t t0 = tgc_mono_ms();
-    view_t v = { .searching = -1, .picture = picture };
+    view_t v = { .searching = -1, .picture = page->picture };
     for (;;) {
         int64_t gone = tgc_mono_ms() - t0;
         if ((int)(gone / 1000) != v.searching) {
@@ -342,13 +339,19 @@ static int wait_search(tg_ui *ui, const char *scan_p, const conf_t *c, const sca
             draw(ui, c, sc, l, 0, &v);
         }
         int k = tg_ui_key(ui, 200);
+        if (tg_ui_close_clicked(ui, k)) k = TG_UI_BACK;
         if (k == TG_UI_EXIT || k == TG_UI_BACK) return -1;
         struct stat now;
         if (stat(scan_p, &now) == 0 &&
             (now.st_ino != before.st_ino || now.st_mtime != before.st_mtime ||
              now.st_size != before.st_size))
             return 0;
-        if (tgc_mono_ms() - t0 > SEARCH_WAIT_MS) return 0;   /* keep the previous results */
+        if (tgc_mono_ms() - t0 > SEARCH_WAIT_MS) {
+            page->note = "Search timed out";
+            page->failed = 1;
+            tgc_log('W', "analog", "search timed out, keeping previous results");
+            return 1;
+        }
     }
 }
 
@@ -384,8 +387,9 @@ int main(int argc, char **argv)
     tgc_mkdirs(dir, 0755);
 
     static char text[16384];
-    /* before the picture goes for this list: was there one? */
-    const int live = tgc_read(status_p, text, sizeof text) >= 0 && kv_int(text, "link", 0);
+    /* Snapshot before the list pauses the picture. As in the quick bar, either flag needs confirmation. */
+    const int live = tgc_read(status_p, text, sizeof text) >= 0 &&
+                     (kv_int(text, "link", 0) || kv_int(text, "video", 0));
     clear_the_plane(dir, status_p);
     tg_ui *ui = tg_ui_open_popup("analog");
     if (!ui) return 1;
@@ -393,9 +397,7 @@ int main(int argc, char **argv)
     conf_t c;
     long n = tgc_read(conf_p, text, sizeof text);
     conf_load(&c, n >= 0 ? text : "");
-    status_t st;
-    st.link = live;
-    st.armed = is_armed(dir);
+    int armed = is_armed(dir);
     scan_t sc;
     n = tgc_read(scan_p, text, sizeof text);
     scan_load(&sc, n >= 0 ? text : "");
@@ -407,36 +409,33 @@ int main(int argc, char **argv)
     list_build(&list, &sc, &c, expanded);
     int sel = 0;               /* the search, so that another one is one OK away */
 
-    int searched = 0;          /* a search ran (or the entry ran one for us): leaving re-sends the mode */
+    int searched = entry_search;  /* leaving a search without a new choice re-sends the mode */
     int64_t confirm_until = 0; /* on air, the second OK must land before this */
-    int declined = 0;          /* BACK/stop during the entry's search: the entry itself is declined */
-    const int picture = c.mode && st.link;
+    int declined = 0;
+    const int picture = c.mode && live;
     view_t v = { .searching = -1, .picture = picture };
 
-    if (entry_search) {
-        searched = 1;
-        if (wait_search(ui, scan_p, &c, &sc, &list, picture) == 0) {
-            n = tgc_read(scan_p, text, sizeof text);
-            scan_load(&sc, n >= 0 ? text : "");
-            list_build(&list, &sc, &c, expanded);
-            sel = list.n > 0;   /* the entry is for choosing a channel */
-        } else {
-            declined = 1;   /* the user backed out before the search answered */
-        }
-    } else {
+    if (!entry_search) {
         char setting[8];
         const int enabled = tgc_cfg_get("analog", "search_on_open", setting, sizeof setting) < 0 || setting[0] != '0';
-        if (search_on_open(enabled, &c, picture, st.armed, &sc, age)) {
+        if (search_on_open(enabled, &c, picture, armed, &sc, age)) {
             char line[24];
             snprintf(line, sizeof line, "search %s", c.scan_bands ? "common" : "all");
             if (cmd_append(cmd_p, line) == 0) {
                 searched = 1;
                 tgc_log('I', "analog", "search %s on open", c.scan_bands ? "common" : "all");
-                wait_search(ui, scan_p, &c, &sc, &list, picture);
-                n = tgc_read(scan_p, text, sizeof text);
-                scan_load(&sc, n >= 0 ? text : "");
-                list_build(&list, &sc, &c, expanded);
             }
+        }
+    }
+
+    if (searched) {
+        const int result = wait_search(ui, scan_p, &c, &sc, &list, &v);
+        if (result < 0) declined = 1;
+        else if (result == 0) {
+            n = tgc_read(scan_p, text, sizeof text);
+            scan_load(&sc, n >= 0 ? text : "");
+            list_build(&list, &sc, &c, expanded);
+            if (entry_search) sel = list.n > 0;
         }
     }
 
@@ -444,6 +443,7 @@ int main(int argc, char **argv)
         const int last = list.n + (list.more ? 1 : 0);   /* the rows below the search */
         draw(ui, &c, &sc, &list, sel, &v);
         int k = tg_ui_key(ui, -1);
+        if (tg_ui_close_clicked(ui, k)) k = TG_UI_BACK;
         if (k == TG_UI_POINTER) {
             int area, index;
             if (tg_ui_pointer_target(ui, &area, &index) && area == 1 && (index == 0 || index >= FIRST_CH)) {
@@ -459,12 +459,12 @@ int main(int argc, char **argv)
         else if (k == TG_UI_OK) {
             /* decide on the state as of now, not as of the open */
             reload_conf(conf_p, &c, text, sizeof text);
-            st.armed = is_armed(dir);
+            armed = is_armed(dir);
 
             if (sel == 0) {   /* SEARCH AGAIN */
-                if (st.armed) { v.note = "Refused: O4 armed"; v.failed = 1; continue; }
+                if (armed) { v.note = "Refused: O4 armed"; v.failed = 1; continue; }
                 int64_t now = tgc_mono_ms();
-                if (c.mode && st.link) {
+                if (c.mode && live) {
                     if (confirm_until < now) {   /* a stray OK must not drop live video */
                         confirm_until = now + CONFIRM_MS;
                         v.note = "On air: OK again";
@@ -478,7 +478,9 @@ int main(int argc, char **argv)
                 if (cmd_append(cmd_p, line) == 0) {
                     searched = 1;
                     tgc_log('I', "analog", "search %s requested", what);
-                    if (wait_search(ui, scan_p, &c, &sc, &list, picture) < 0) break;
+                    const int result = wait_search(ui, scan_p, &c, &sc, &list, &v);
+                    if (result < 0) break;
+                    if (result > 0) continue;
                     n = tgc_read(scan_p, text, sizeof text);
                     scan_load(&sc, n >= 0 ? text : "");
                     list_build(&list, &sc, &c, expanded);
@@ -492,7 +494,7 @@ int main(int argc, char **argv)
                 expanded = 1;
                 list_build(&list, &sc, &c, expanded);
             } else {             /* a channel: one OK tunes, remembers and closes */
-                if (st.armed) { v.note = "Refused: O4 armed"; v.failed = 1; continue; }
+                if (armed) { v.note = "Refused: O4 armed"; v.failed = 1; continue; }
                 const ent_t *e = &list.row[sel - 1];
                 char line[48];
                 snprintf(line, sizeof line, "set-mode analog band %s ch %d freq %d",

@@ -11,7 +11,7 @@
 
   const mods = $derived(
     (app.bundle?.meta.mods ?? []).filter(
-      (m) => !isCore(m.manifest.id) && (app.devMode || m.manifest.id === "analog" || m.manifest.id === "app_manager" || !isExperimental(m.manifest)),
+      (m) => !isCore(m.manifest.id) && (app.devMode || m.manifest.id === "analog" || !isExperimental(m.manifest)),
     ),
   );
   let chosen = $state<string[]>(app.selection());
@@ -42,6 +42,13 @@
 </script>
 
 <div class="stack">
+  {#if app.status?.mods?.some(m => m.id === "app_manager") && app.bundle && !app.bundle.meta.mods.some(m => m.manifest.id === "app_manager")}
+    <div class="note warn">
+      <Icon name="alert" />
+      <strong>{i18n.t("应用管理器已暂停发布", "App Manager is temporarily unavailable")}</strong>
+      <span>{i18n.t("本次安装不包含应用管理器，安装后将无法从眼镜菜单启动其中的应用。", "This installation leaves out App Manager. Its apps will no longer be accessible from the goggles menu.")}</span>
+    </div>
+  {/if}
   {#if app.legacy?.running}
     <div class="note warn">
       <Icon name="alert" />

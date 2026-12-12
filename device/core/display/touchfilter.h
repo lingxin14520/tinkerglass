@@ -5,7 +5,7 @@
 #define TG_TOUCHFILTER_H
 #include <linux/input.h>
 #include <stddef.h>
-typedef struct { int slot; unsigned char down[32], taken[32]; } tf_state;
+typedef struct { int slot, taken_id[32]; unsigned char down[32], taken[32]; } tf_state;
 static inline size_t tf_filter(tf_state *s, struct input_event *ev, size_t n, int blocked) {
     size_t out = 0;
     for (size_t i = 0; i < n; i++) {
@@ -18,8 +18,9 @@ static inline size_t tf_filter(tf_state *s, struct input_event *ev, size_t n, in
             else if (e.value < 0) {
                 keep = s->down[slot];
                 s->down[slot] = s->taken[slot] = 0;
-            } else if (blocked) {
-                keep = 0; s->taken[slot] = 1;
+            } else if (blocked || (s->taken[slot] && s->taken_id[slot] == e.value)) {
+                /* A repeated ID belongs to the popup. A different ID after a lost release is a new contact. */
+                keep = 0; s->taken[slot] = 1; s->taken_id[slot] = e.value;
             } else {
                 s->taken[slot] = 0;
                 s->down[slot] = 1;

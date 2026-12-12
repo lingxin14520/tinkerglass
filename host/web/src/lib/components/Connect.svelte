@@ -6,6 +6,21 @@
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const mobile = /iPhone|iPad|iPod|Android/.test(ua);
+  const downloads = "https://github.com/lingxin14520/tinkerglass/releases/latest";
+  let desktop = $state(false);
+  let copied = $state(false);
+  let showUrl = $state(false);
+  $effect(() => { desktop = location.protocol === "tg-desktop:"; });
+  async function copyDownloads() {
+    try {
+      await navigator.clipboard.writeText(downloads);
+      copied = true;
+      showUrl = false;
+    } catch {
+      copied = false;
+      showUrl = true;
+    }
+  }
   const stages = $derived<[ConnectStage, string][]>([
     ["usb", i18n.t("正在解锁眼镜 USB 访问（DUML）", "Unlocking the goggles' USB access")],
     ["waiting", i18n.t("等待眼镜重新枚举连接", "Waiting for the goggles to reconnect")],
@@ -76,7 +91,12 @@
         <Icon name="plug" /> {connecting ? i18n.t("连接中…", "Connecting…") : i18n.t("连接设备", "Connect")}
       </button>
     {/if}
-    <a class="ghost" href="https://github.com/lingxin14520/tinkerglass/releases/latest" target="_blank" rel="noopener noreferrer">{i18n.t("桌面与手机客户端下载", "Desktop and Android downloads")}</a>
+    {#if desktop}
+      <button class="ghost" onclick={copyDownloads}>{copied ? i18n.t("下载地址已复制", "Download link copied") : i18n.t("复制客户端下载地址", "Copy download link")}</button>
+      {#if showUrl}<input aria-label={i18n.t("下载地址", "Download link")} readonly value={downloads} onfocus={(e) => e.currentTarget.select()} />{/if}
+    {:else}
+      <a class="ghost" href={downloads} target="_blank" rel="noopener noreferrer">{i18n.t("桌面与手机客户端下载", "Desktop and Android downloads")}</a>
+    {/if}
     {#if !mobile && !connecting}
       <a class="ghost zadig-btn" href="https://zadig.akeo.ie/" target="_blank" rel="noopener noreferrer"><Icon name="download" size={16} /> {i18n.t("从 Zadig 官网下载 WinUSB 工具", "Download Zadig from its official website")}</a>
     {/if}

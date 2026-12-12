@@ -56,12 +56,12 @@ test("built site: visitors can distinguish analog, app manager and HDZero resear
   for (const [id, status] of [
     ["analog", "0.4.3 已内置模拟接收 · Beta"],
     ["hdzero", "离线研究已完成首轮验证"],
-    ["app-manager", "0.4.6 已开放安装 · Beta"],
+    ["app-manager", "暂停发布 · 等待实机验证"],
   ]) {
     const card = catalog.match(new RegExp(`<article[^>]*id="${id}"[^>]*>([\\s\\S]*?)</article>`))?.[1];
     assert.ok(card?.includes(status), id);
     assert.match(card, /<a\s+href=/);
-    if (id === "hdzero") assert.doesNotMatch(card, /href="[^"]*\/app\/?"/);
+    if (id === "hdzero" || id === "app-manager") assert.doesNotMatch(card, /href="[^"]*\/app\/?"/);
   }
   assert.doesNotMatch(catalog, /新增切换机型 ANALOG 入口/);
 });

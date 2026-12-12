@@ -149,7 +149,7 @@ static void last_line(const char *text, char *out, size_t n)
  * self: the writer's lines (tg_status_self); running: the service holds its lock; coming: analog was on last and
  * the service is not up yet; failed: the service this UI saw gave up. */
 static int home_text(char *out, size_t n, const char *self, const char *conf, const char *status, int running, int coming,
-                     int flying, int failed)
+                     int aircraft, int failed)
 {
     static const char *const tones[] = { "grey", "green", "amber", "red", "blue" };
     enum { GREY, GREEN, AMBER, RED, BLUE };
@@ -167,9 +167,12 @@ static int home_text(char *out, size_t n, const char *self, const char *conf, co
     } else snprintf(tuned, sizeof tuned, "%s", chan);
     int tone = GREY;
     const char *value = "Off", *shortv = "Off";
-    snprintf(detail, sizeof detail, "%s", flying ? "O4 armed" : chan);
-    if (!running && !coming) {
-        if (failed) { tone = RED; value = "Failed"; shortv = "Failed"; snprintf(detail, sizeof detail, "Back to O4"); }
+    /* A failed service can mean that the return to digital itself failed. */
+    if ((!running && failed) || (running && !strncmp(status, "state=failed\n", 13))) {
+        tone = RED; value = "Failed"; shortv = "Failed";
+        snprintf(detail, sizeof detail, "Check O4 status");
+    } else if (!running && !coming) {
+        snprintf(detail, sizeof detail, "%s", aircraft < 0 ? "O4 status unknown" : aircraft ? "O4 armed" : chan);
     } else if (!running || !strncmp(status, "state=starting\n", 15)) {
         tone = AMBER; value = "Starting\xe2\x80\xa6"; shortv = "Starting";
         snprintf(detail, sizeof detail, "%s", chan);
@@ -195,7 +198,7 @@ static int home_text(char *out, size_t n, const char *self, const char *conf, co
         }
     } else {
         tone = AMBER; value = "Stopping\xe2\x80\xa6"; shortv = "Stopping";
-        snprintf(detail, sizeof detail, "Back to O4");
+        snprintf(detail, sizeof detail, "Returning to O4");
     }
     const int k = snprintf(out, n, "%stone=%s\nvalue=%s\ndetail=%s\nshort=%s\npill=picture %s -\n", self, tones[tone],
                            value, detail, shortv, tones[tone]);
@@ -469,7 +472,7 @@ static void home_step(void)
     if (running) { seen = 1; failed = 0; }
     else if (seen) { seen = 0; failed = !strncmp(status, "state=failed\n", 13); }
     if (home_text(text, sizeof text, self, conf, running ? status : "", running, g_coming > 0,
-                  stock_ui_flying(), failed) < 0 || !strcmp(text, last)) return;
+                  stock_ui_aircraft_state(), failed) < 0 || !strcmp(text, last)) return;
     if (tg_status_store(g_home, text) == 0) snprintf(last, sizeof last, "%s", text);
 }
 

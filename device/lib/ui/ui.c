@@ -430,12 +430,16 @@ static void keys_close(tg_ui *ui) {
 }
 
 static int motion_confirm(tg_ui *ui, int64_t now) {
-    ui->confirm_due = 0;
-    if (ui->last_confirm && now - ui->last_confirm < 250) return TG_UI_NONE;
-    ui->last_confirm = now;
-    if (!ui->cursor_valid || now - ui->cursor_ms > 750) return TG_UI_OK;
-    ui->click_x = ui->cursor_x; ui->click_y = ui->cursor_y;
-    return TG_UI_POINTER;
+    int key = ui_motion_confirm(&ui->motion, now);
+    if (key == TG_UI_POINTER) {
+        ui->click_x = ui->motion.x; ui->click_y = ui->motion.y;
+    }
+    return key;
+}
+
+static int navigate(tg_ui *ui, int key) {
+    if (ui_motion_navigate(&ui->motion)) tg_ui_present(ui);
+    return key;
 }
 
 int tg_ui_key(tg_ui *ui, int timeout_ms) {
@@ -445,7 +449,7 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
         answer_screencap(ui);
         int64_t now = tgc_mono_ms();
         if (ui->back_down_ms && now - ui->back_down_ms >= 1500) { ui->back_down_ms = 0; return TG_UI_EXIT; }
-        if (ui->confirm_due && now >= ui->confirm_due) {
+        if (ui->motion.confirm_due && now >= ui->motion.confirm_due) {
             int k = motion_confirm(ui, now);
             if (k) return k;
         }
@@ -464,7 +468,7 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
             }
         }
         int wait = end >= 0 && end - now < 100 ? (int)(end - now) : 100;
-        if (ui->confirm_due && ui->confirm_due - now < wait) wait = (int)(ui->confirm_due - now);
+        if (ui->motion.confirm_due && ui->motion.confirm_due - now < wait) wait = (int)(ui->motion.confirm_due - now);
         if (wait < 0) wait = 0;
         int r = poll(pf, (nfds_t)nfds, wait);
         if (r < 0 && errno != EINTR) return TG_UI_EXIT;
@@ -475,6 +479,12 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                 if (slot < 2) return TG_UI_EXIT;
                 close(ui->extra_fd[slot - 2]);
                 ui->extra_fd[slot - 2] = -1;
+                if (slot == 2) {
+                    int redraw = ui_motion_visible(&ui->motion);
+                    ui->motion.valid = 0;
+                    ui->motion.confirm_due = 0;
+                    if (redraw) tg_ui_present(ui);
+                }
                 continue;
             }
             if (!(pf[p].revents & POLLIN)) continue;
@@ -489,7 +499,7 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                             if (ev.value == 1) ui->back_down_ms = tgc_mono_ms();
                             else if (ev.value == 0 && ui->back_down_ms) { ui->back_down_ms = 0; return TG_UI_BACK; }
                         } else if (ev.value == 1 || (ev.value == 2 && KEYMAP[k].key != TG_UI_OK)) {
-                            return KEYMAP[k].key;
+                            return KEYMAP[k].key == TG_UI_OK ? TG_UI_OK : navigate(ui, KEYMAP[k].key);
                         }
                     }
                 } else if (slot == 2) {
@@ -499,8 +509,8 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                     int y = ui_axis(ui->pointer.y, ui->pointer.min_y, ui->pointer.max_y, TG_UI_H);
                     if (x < 0 || y < 0) continue;
                     int64_t stamp = tgc_mono_ms();
-                    ui->cursor_x = x; ui->cursor_y = y; ui->cursor_valid = 1; ui->cursor_ms = stamp;
-                    if (stamp - ui->cursor_present_ms >= 33) {
+                    int redraw = ui_motion_position(&ui->motion, x, y, frame == 2);
+                    if (redraw || (ui_motion_visible(&ui->motion) && stamp - ui->cursor_present_ms >= 33)) {
                         tg_ui_present(ui); ui->cursor_present_ms = stamp;
                     }
                     if (frame == 2 && stamp - ui->opened_ms >= 400) {
@@ -510,17 +520,14 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
                 } else {
                     /* wheel_keys / ext_key */
                     if (ev.type == EV_REL && (ev.code == REL_WHEEL || ev.code == REL_DIAL) && ev.value)
-                        return ev.value > 0 ? TG_UI_UP : TG_UI_DOWN;
+                        return navigate(ui, ev.value > 0 ? TG_UI_UP : TG_UI_DOWN);
                     if (ev.type != EV_KEY || ev.value == 0) continue;
-                    if (ev.code == KEY_UP || ev.code == KEY_PAGEUP || ev.code == KEY_VOLUMEUP) return TG_UI_UP;
-                    if (ev.code == KEY_DOWN || ev.code == KEY_PAGEDOWN || ev.code == KEY_VOLUMEDOWN) return TG_UI_DOWN;
-                    if (ev.code == KEY_LEFT) return TG_UI_LEFT;
-                    if (ev.code == KEY_RIGHT) return TG_UI_RIGHT;
-                    if ((ev.code == KEY_ENTER || ev.code == KEY_SPACE || ev.code == KEY_KPENTER) && ev.value == 1) {
-                        /* Some remotes emit both a contact and an Enter for one trigger. */
-                        if (!ui->last_confirm || tgc_mono_ms() - ui->last_confirm >= 250)
-                            ui->confirm_due = tgc_mono_ms() + 60;
-                    }
+                    if (ev.code == KEY_UP || ev.code == KEY_PAGEUP || ev.code == KEY_VOLUMEUP) return navigate(ui, TG_UI_UP);
+                    if (ev.code == KEY_DOWN || ev.code == KEY_PAGEDOWN || ev.code == KEY_VOLUMEDOWN) return navigate(ui, TG_UI_DOWN);
+                    if (ev.code == KEY_LEFT) return navigate(ui, TG_UI_LEFT);
+                    if (ev.code == KEY_RIGHT) return navigate(ui, TG_UI_RIGHT);
+                    if ((ev.code == KEY_ENTER || ev.code == KEY_SPACE || ev.code == KEY_KPENTER) && ev.value == 1)
+                        ui_motion_enter(&ui->motion, tgc_mono_ms());
                     if ((ev.code == KEY_ESC || ev.code == KEY_BACKSPACE || ev.code == KEY_BACK) && ev.value == 1) return TG_UI_BACK;
                 }
             }
@@ -580,8 +587,8 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
  * moving or closing it cannot leave a cursor baked into the app's next frame. */
 int tg_ui_present(tg_ui *ui) {
     uint32_t saved[25 * 25];
-    int x = ui->cursor_x - 12, y = ui->cursor_y - 12;
-    int show = ui->cursor_valid && x >= 0 && y >= 0 && x + 25 <= TG_UI_W && y + 25 <= TG_UI_H;
+    int x = ui->motion.x - 12, y = ui->motion.y - 12;
+    int show = ui_motion_visible(&ui->motion) && x >= 0 && y >= 0 && x + 25 <= TG_UI_W && y + 25 <= TG_UI_H;
     if (show) {
         for (int j = 0; j < 25; j++) for (int i = 0; i < 25; i++) {
             size_t at = (size_t)(y + j) * TG_UI_W + x + i;

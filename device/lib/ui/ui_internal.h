@@ -33,8 +33,9 @@ struct tg_ui {
     int key_fd[2];
     int extra_fd[3];                 /* 0: ext_touch, 1: wheel_keys, 2: ext_key */
     ui_pointer pointer;
-    int cursor_x, cursor_y, cursor_valid, click_x, click_y;
-    int64_t opened_ms, back_down_ms, confirm_due, last_confirm, cursor_ms, cursor_present_ms;
+    ui_motion motion;
+    int click_x, click_y;
+    int64_t opened_ms, back_down_ms, cursor_present_ms;
     struct { int area, index, x, y, w, h; } targets[96];
     int ntargets;
     /* GUI-hide lease */

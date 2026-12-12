@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "../../../lib/ui/ui_internal.h"
 int main(int argc, char **argv) {
     assert(argc == 2);
@@ -16,6 +17,26 @@ int main(int argc, char **argv) {
     int area, index;
     ui.click_x = 400; ui.click_y = 210;
     assert(tg_ui_pointer_target(&ui, &area, &index) && area == 0 && index == 0);
+    ui.click_x = 1520; ui.click_y = 110;
+    assert(tg_ui_close_clicked(&ui, TG_UI_POINTER));
+    assert(!tg_ui_close_clicked(&ui, TG_UI_OK));
+    tg_ui_line readings[] = {{.label="Mode", .value="O4"}, {.label="Channel", .value="A1"}};
+    s.live = readings; s.nlive = 2;
+    tg_ui_pane(&ui, &s);
+    size_t bytes = 54 * TG_UI_W * sizeof(*ui.px);
+    const uint32_t *title = ui.px + (POP_Y + 14) * TG_UI_W;
+    void *before = malloc(bytes);
+    assert(before);
+    memcpy(before, title, bytes);
+    readings[0].value = "Analog";
+    tg_ui_pane(&ui, &s);
+    assert(memcmp(before, title, bytes) != 0);
+    memcpy(before, title, bytes);
+    readings[1].value = "F7";
+    tg_ui_pane(&ui, &s);
+    assert(memcmp(before, title, bytes) != 0);
+    free(before);
+    s.live = NULL; s.nlive = 0;
     ui.click_x = 100; ui.click_y = 210; /* popup-relative coordinates must not hit */
     assert(!tg_ui_pointer_target(&ui, &area, &index));
     for (int i = 0; i < ui.ntargets; i++) {
@@ -37,6 +58,8 @@ int main(int argc, char **argv) {
     /* Modal clears the pane targets; clicking the old row cannot activate it. */
     tg_ui_targets_clear(&ui);
     tg_ui_target_rect(&ui, 2, 0, 700, 650, 200, 80);
+    ui.click_x = 1520; ui.click_y = 110;
+    assert(!tg_ui_close_clicked(&ui, TG_UI_POINTER));
     ui.click_x = 400; ui.click_y = 210;
     assert(!tg_ui_pointer_target(&ui, &area, &index));
     ui.click_x = 750; ui.click_y = 680;

@@ -271,6 +271,13 @@ export function updateFor(
   const from = installed.version, to = bundle.meta.version;
   const order = compareVersions(to, from);
   if (order < 0) return null;
+  // A commit hash is an identity, not a clock. For main builds on the same
+  // version line only a strictly newer CI run proves this is an upgrade.
+  // Keep PR preview switching separate from normal update checks.
+  if (order === 0 && from !== to && (from.includes("-dev-") || to.includes("-dev-"))) {
+    const run = (v: string) => Number(/-dev-(\d+)-[0-9a-f]+$/.exec(v)?.[1]);
+    if (!(run(to) > run(from))) return null;
+  }
   const byId = new Map(bundle.meta.mods.map((m) => [m.manifest.id, m.manifest]));
   const changed: ModChange[] = [];
   const gone: string[] = [];

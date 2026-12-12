@@ -292,7 +292,11 @@ static const char *zh_display(const char *s) {
         { "Not sent", "指令发送失败" },
         { "Tuned, not saved", "已切频但未保存" },
         { "Radio not restored", "射频恢复失败" },
-        { "Back to O4", "已恢复 O4 数字图传" },
+        { "Back to O4", "切回 O4 数字图传" },
+        { "Returning to O4", "正在切回 O4" },
+        { "O4 status unknown", "O4 状态未知" },
+        { "Check O4 status", "请确认 O4 状态" },
+        { "Search timed out", "搜频超时，结果未更新" },
         { "Pick a channel", "请选择频点" },
         { "Pick", "选频" },
         { "Search done", "搜频完成" },
@@ -891,6 +895,23 @@ static void draw_tab(tg_ui *ui, const tg_ui_tab *t, pb r, int active, int rail_f
     }
 }
 
+/* Leave the portrait and the scrollable rows untouched. Reserve both ends
+ * of the title bar for the wordmark and the close target. */
+static void draw_live(tg_ui *ui, const tg_ui_screen *s, int x, int y, int w) {
+    if (!s->live || s->nlive <= 0 || w < 160) return;
+    int n = s->nlive > 2 ? 2 : s->nlive;
+    int cell = w / n;
+    int ty = y + (TITLE_H - tg_ui_line_height(ui, TG_FONT_SMALL)) / 2;
+    for (int i = 0; i < n; i++) {
+        const tg_ui_line *l = &s->live[i];
+        int left = x + i * cell + 16;
+        if (l->dot) tg_ui_rect(ui, left, y + TITLE_H / 2 - 6, 12, 12, 6, l->dot);
+        left += 22;
+        int used = text_fit(ui, TG_FONT_SMALL, left, ty, l->label, (cell - 64) / 2, C_MUTED);
+        text_fit(ui, TG_FONT_SMALL, left + used + 12, ty, l->value, cell - used - 64, C_TEXT);
+    }
+}
+
 static void draw_head(tg_ui *ui, const tg_ui_screen *s, int hy, int px, int pw) {
     int tend = px + pw;
     if (s->head.note && *s->head.note) {
@@ -900,7 +921,7 @@ static void draw_head(tg_ui *ui, const tg_ui_screen *s, int hy, int px, int pw) 
         tg_ui_text(ui, TG_FONT_STRONG, nx + 19, ny + (nh - 48) / 2 + 2, s->head.note, C_ACCENT_INK);
         tend = nx - 18;
     }
-    if (s->head.status && *s->head.status) {
+    else if (s->head.status && *s->head.status) {
         int sw = tg_ui_text_width(ui, TG_FONT_SMALL, s->head.status);
         if (sw > pw / 2) sw = pw / 2;
         text_fit(ui, TG_FONT_SMALL, tend - sw, hy + 18, s->head.status, sw, C_MUTED);
@@ -1265,6 +1286,8 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     /* Clean "deepseek" title & close glyph on top frosted glass title bar */
     tg_ui_text(ui, TG_FONT_STRONG, tb_x + 30, tb_y + 4, "deepseek", C_TEXT);
     tg_ui_text(ui, TG_FONT_STRONG, tb_x + tb_w - 46, tb_y + 3, "×", C_MUTED);
+    tg_ui_target_rect(ui, TG_UI_CLOSE_AREA, 0, tb_x + tb_w - 64, tb_y, 64, TITLE_H);
+    draw_live(ui, s, tb_x + 258, tb_y, tb_w - 338);
 
     /* Horizontal top icon tab bar (Tab 0 includes (400, 210) for pointer tests) */
     int ntabs = s->ntabs > 8 ? 8 : s->ntabs;

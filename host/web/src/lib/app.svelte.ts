@@ -811,7 +811,10 @@ class App {
   /** Mods to preselect: what is installed, else the bundle's defaults. */
   selection(): string[] {
     const inst = (this.status?.mods ?? []).filter((m) => m.kind !== "core").map((m) => m.id);
-    return inst.length ? inst : this.bundle ? defaultSelection(this.bundle) : [];
+    if (!this.bundle) return inst;
+    if (!inst.length) return defaultSelection(this.bundle);
+    const available = new Set(this.bundle.meta.mods.map(m => m.manifest.id));
+    return inst.filter(id => available.has(id));
   }
 
   /** Let go of the USB connection, nothing else: no command goes to the goggles, the mods and

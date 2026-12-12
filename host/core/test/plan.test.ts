@@ -252,6 +252,30 @@ test("G3 update: reject mixed builds, downgrades and unselected default mods", a
   assert.equal(updateFor({ ...installed, version: b.meta.version }, b), null);
 });
 
+test("G3 main builds: unordered hashes never offer a rollback, CI run numbers are monotonic", async () => {
+  const b = await fixture();
+  const offered = (version: string, next: string) => {
+    b.meta.version = next;
+    return updateFor({version, mods: []}, b)?.to;
+  };
+  const live = "0.4.12-dev-ebd7b45", oldHead = "0.4.12-dev-88aef61";
+  assert.equal(offered(live, oldHead), undefined);
+  assert.equal(offered(oldHead, live), undefined);
+  const a = "0.4.13-dev-9-fffffff", b10 = "0.4.13-dev-10-0000000";
+  assert.equal(offered(a, b10), b10);
+  assert.equal(offered(b10, a), undefined);
+  assert.equal(offered(b10, "0.4.13-dev-10-fffffff"), undefined);
+  assert.equal(offered(b10, "0.4.13"), "0.4.13");
+  assert.equal(offered(live, "0.4.13"), "0.4.13");
+  assert.equal(offered("0.4.13", live), undefined);
+  b.meta.version = "0.4.13";
+  const change = updateFor({version: live, mods: [
+    {id:"app_manager", version:"1.0.0", kind:"mod"}, {id:"pcdisplay", version:"0.4.0", kind:"mod"}
+  ]}, b);
+  assert.deepEqual(change?.gone, ["app_manager"]);
+  assert.deepEqual(change?.selection, ["pcdisplay"]);
+});
+
 test("compareVersions: numeric parts, a pre-release below its release", () => {
   assert.ok(compareVersions("0.10.0", "0.9.9") > 0);
   assert.ok(compareVersions("0.3.0", "0.2.0") > 0);

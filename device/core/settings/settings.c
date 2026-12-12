@@ -1033,7 +1033,7 @@ static int system_key(tg_ui *ui, console_t *c, int i) {
 }
 
 static int handle_key(tg_ui *ui, console_t *c, const frame_t *f, int key) {
-    if (key == TG_UI_EXIT) return 1;
+    if (key == TG_UI_EXIT || tg_ui_close_clicked(ui, key)) return 1;
     if (key == TG_UI_POINTER) {
         int area, index;
         if (!tg_ui_pointer_target(ui, &area, &index)) return 0;

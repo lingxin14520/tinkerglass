@@ -9,7 +9,9 @@
 
 ### Mods for the DJI Goggles 3, installed from the browser
 
-## 0.4.3 G3 模拟接收与遥控菜单
+## 0.4.13 G3 模拟接收与遥控菜单
+
+遥控器在光标静止时仍按光标位置确认。使用滚轮或方向键后，确认键跟随菜单焦点。弹窗关闭后继续拦截同一触点的重复上报。标题栏显示实时状态，右上角的关闭键可以点选。开发构建通过 CI 序号判断先后，无法排序的同版本开发包不会互相提示升级。
 
 固件 01.00.1600 的原厂「状态 → 切换 → ANALOG」入口已经由用户确认可见。0.4.3 将上游的接收程序、按需启动管理、射频 RAM 程序构建和机型图片接回安装包，解决仅有入口却提示接收未运行的问题。
 
@@ -19,7 +21,7 @@
 
 [下载 Windows 桌面版和 Android 安装包](https://github.com/lingxin14520/tinkerglass/releases/latest)。Windows 版请解压整个便携 ZIP，再运行目录内的 EXE。局域网投屏需使用新版桌面端与 Android 1.1 客户端。在桌面开启接收，将完整配对链接私下复制到手机应用。链接包含临时密钥，停止接收后作废。旧版浏览器发送页和未配对 JPEG 已停用。USB 抓取仍可用。
 
-连接和启动只读取设备现有 SELinux 状态。受保护设备可查看状态，不能启动要求开发设备策略的模组。软件不会修改内核内存。应用管理器不包含在 Tinkerglass 正式安装包中。恢复发布前仍需通过实机安装、更新、卸载和启动验证。
+本版沿用提交 88aef61 的安全策略。在支持的固件上，连接或开机启动可能自动降低 SELinux 的限制，影响整台设备，详情见[安全说明](docs/safety.md)。应用管理器因目录权限兼容问题暂停发布。恢复前仍需完成安装、更新、卸载和启动等实机验证。
 
 [![Latest release](https://img.shields.io/github/v/release/tinkerglass-org/tinkerglass?color=0a7266&label=release)](https://github.com/tinkerglass-org/tinkerglass/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/tinkerglass-org/tinkerglass/ci.yml?branch=main&label=CI)](https://github.com/tinkerglass-org/tinkerglass/actions/workflows/ci.yml)

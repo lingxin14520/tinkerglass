@@ -47,7 +47,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [ -n "$PR" ]; then suffix="pr-${PR}-${SHA::7}"; else suffix="dev-${SHA::7}"; fi
+          if [ -n "$PR" ]; then suffix="pr-${PR}-${SHA::7}"; else suffix="dev-${GITHUB_RUN_NUMBER}-${SHA::7}"; fi
           echo "TG_VERSION_SUFFIX=$suffix" >> "$GITHUB_ENV"
       # the schema is eyepiece-pc's; this repository keeps a copy and the nanopb code generated from
       # it (./tg dev proto). The two repositories change one after the other: a difference is a warning
@@ -65,14 +65,17 @@ jobs:
         run: ./tg dev build --experimental
       - name: Build the release bundle
         run: ./tg dev build
-      - name: Verify analog receiver and app manager payloads
+      - name: Verify analog receiver and App Manager quarantine
         run: |
           python3 - <<'PY'
           import glob,zipfile
           packages=glob.glob("out/tinkerglass-*.zip")
           assert len(packages)==1
           with zipfile.ZipFile(packages[0]) as z:
-              for name in ["mods/analog/bin/analog_view", "mods/analog/bin/channels", "mods/analog/bin/quickbar", "mods/analog/assets/radio_hook.bin", "mods/analog/assets/tile.rgba", "mods/app_manager/bin/app_manager", "mods/app_manager/bin/demo_hud"]:
+              import json
+              assert not any("mods/app_manager/" in p for p in z.namelist())
+              assert all(m["manifest"]["id"] != "app_manager" for m in json.loads(z.read("bundle.json"))["mods"])
+              for name in ["mods/analog/bin/analog_view", "mods/analog/bin/channels", "mods/analog/bin/quickbar", "mods/analog/assets/radio_hook.bin", "mods/analog/assets/tile.rgba"]:
                   matches=[p for p in z.namelist() if p.endswith(name)]
                   assert len(matches)==1, name
                   assert len(z.read(matches[0]))>0, name
