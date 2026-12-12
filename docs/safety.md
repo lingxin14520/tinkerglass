@@ -30,7 +30,7 @@ menu.
 | I5 | Only commit, cleanup (`finalize`/`settle`), rollback (`rollback`/`revert`) and uninstall remount `/vendor` read-write. They check the read-only remount on exit. | `vendor_ro()`; tests |
 | I6 | State files are written atomically (tmp, fsync, rename, fsync dir). | `tgc_write_atomic` |
 | I7 | Bounded flash writes: ring log of 2 × 256 KiB, rate-limited; no per-frame files. | `tgc_log` |
-| I8 | The host and boot supervisor only read SELinux policy. An enforcing or unreadable policy leaves stock UI in place. |
+| I8 | One kernel-memory write per boot, only after every boot gate of `tgd boot` has passed (kill switch, boot mode, firmware build unchanged since install, BACK bypass, attempt ladder): it clears the enforce byte of `selinux_state` through `/dev/mem`, only at a firmware-matrix address whose word has the expected signature. A bypassed or skipped boot writes nothing. A failed switch (no address matches, `/dev/mem` not openable or mappable) starts no session, keeps the stock UI and counts as a failed start, so the attempt ladder pauses boot start after repeated failures (`last_boot`: "skipped: SELinux switch failed"). A host switches a stock-booted unit the same way (busybox `devmem`) once, when its ADB connection opens, independent of those gates (a BACK-bypassed unit is switched when a host connects); a reboot resets it. Where no address matches, the host writes nothing and refuses what needs permissive; the kill switch (`never`, a state file) is still tried (host-tested only). | `tgd` `selinux.c`, called once in `session.c` after the gates; addresses from `contract/firmware.json`; tests |
 | I9 | Every directory has the mode and label the contract gives it (`contract/device.json` `tree`), however it was created first. tgd creates and repairs them at commit and at every start, with umask 022; host code creates only the upload stage (with the same mode). Symlinks in the tree are refused, never followed. | `device/runtime/tgd/tree.c`; tests |
 | I11 | The USB mode changes the gadget only through init (`boot.rc` actions on `dji.tinkerglass.usb` and `sys.usb.config`), only in a boot session after every boot gate (BACK bypass included), and only once `tg-usbd`'s endpoints exist; if it does not bind, the previous mode comes back. DJI's functions are linked unchanged and never opened (no `ep0` of theirs, no `bulk4` access); our extra `none` action removes our links, so DJI's own modes come back clean. | `tgd` `usb.c`, `boot.rc`, `tg dev build`'s check of `boot.rc` against the contract; validated on hardware |
 | I10 | The MCU head-attitude stream is switched only by the hub's IMU helper and stopper, with only the two fixed payloads, and every way the stream ends sends the stop (a forgotten stop writes a router error per packet into `/blackbox`: unbounded flash writes). | `core.hub` (`mcu.h` has no other command; the helper stops on unsubscribe, hub exit and hub death; the hub's stopper after a helper death; the `run/hub/imu_on` marker checked at every hub start and by `tgd` at the end of a session); tests |
@@ -79,7 +79,8 @@ trigger files, missing rc, mislabeled binary) ends with init doing nothing: the 
 
 `tgd boot` leaves the stock UI alone unless: armed, kill switch off, `bootmode` 0 (a charger boot
 is not ours), `/data/dji/amt/state` not an aging mode, firmware build unchanged since the
-install, BACK not held, fewer than 2 failed starts, and the existing SELinux policy permits a mod session (I8). Every early exit decides what the
+install, BACK not held, fewer than 2 failed starts, and then the switch to permissive SELinux
+succeeds (I8; after a failed one the next boot tries again). Every early exit decides what the
 *next* boot finds, because the boot that used the trigger consumed it: retry after a bypass or an early
 error; nothing after disarm, the kill switch, a firmware change or the attempt ladder.
 If boot cannot take the install lock immediately, it leaves stock running for that boot. It
@@ -139,8 +140,8 @@ working there; nothing of tinkerglass is validated on them and boot start is off
 | TS planner ↔ C index parser | host test |
 | Schema 3 platform / firmware compatibility gate | host-tested, including rejection before device operations; uses the build's fixed platform target, not device detection; **not yet validated** on hardware |
 | ADB enable over DUML (`tg adb`) | **validated on hardware** |
-| Host policy detection | Automated tests cover permissive, enforcing and unknown states. |
-| Boot policy check | Automated tests cover an enforcing policy and an unreadable policy. Both preserve the stock UI. |
+| SELinux mode detection and the host's permissive switch (busybox `devmem`) | **validated on hardware** (while enforcing, reading the mode is denied: that denial is what "enforcing" looks like) |
+| `tgd boot`'s permissive switch (I8) | **validated on hardware** (a normal boot switches before the modded UI; a charger boot and a BACK-bypassed boot write nothing and stay enforcing); host-tested against a fake `/dev/mem` |
 | RAM install: tgd mounts the tmpfs, labels on tmpfs files, empty mount point created once | **validated on hardware** |
 | Development-site update tried over an existing install | host-tested for RAM target, boot state and no `/vendor` remount; restored install after reboot and web UI **not yet validated** on hardware |
 | Sessions: health, stop, restart, crash fallback | **validated on hardware** |
