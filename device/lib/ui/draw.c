@@ -1283,8 +1283,8 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
         tg_ui_outline(ui, right.x, right.y, right.w, right.h, 26, 2, C_LAV_EDGE);
     }
 
-    /* Clean "deepseek" title & close glyph on top frosted glass title bar */
-    tg_ui_text(ui, TG_FONT_STRONG, tb_x + 30, tb_y + 4, "deepseek", C_TEXT);
+    /* Clean "deepsek" title & close glyph on top frosted glass title bar */
+    tg_ui_text(ui, TG_FONT_STRONG, tb_x + 30, tb_y + 4, "deepsek", C_TEXT);
     tg_ui_text(ui, TG_FONT_STRONG, tb_x + tb_w - 46, tb_y + 3, "×", C_MUTED);
     tg_ui_target_rect(ui, TG_UI_CLOSE_AREA, 0, tb_x + tb_w - 64, tb_y, 64, TITLE_H);
     draw_live(ui, s, tb_x + 258, tb_y, tb_w - 338);

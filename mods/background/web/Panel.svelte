@@ -166,7 +166,7 @@
       {/if}
     </div>
   {/if}
-  <p class="small muted">{i18n.t("选择后立即在眼镜生效，也可在眼镜内「更多 → Tinkerglass → 设置 → 背景」中切换。", "Shows on the goggles at once. Also chosen there: More → Tinkerglass → Settings → Background.")}</p>
+  <p class="small muted">{i18n.t("选择后立即在眼镜生效，也可在眼镜内「更多 → deepsek → 设置 → 背景」中切换。", "Shows on the goggles at once. Also chosen there: More → deepsek → Settings → Background.")}</p>
 </div>
 
 <style>

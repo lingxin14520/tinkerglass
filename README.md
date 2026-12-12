@@ -9,6 +9,10 @@
 
 ### Mods for the DJI Goggles 3, installed from the browser
 
+## 0.4.18 眼镜控制中心
+
+在眼镜原厂「更多」中选择蓝紫白鲸图标的 **deepsek**，即可进入 G3 Control Center。安装眼镜端更新后生效，原有模组和设置继续沿用。
+
 ## 0.4.17 日志与截图
 
 眼镜日志页默认显示本次启动的运行记录，选择「全部日志」可查看历史。崩溃自动恢复保留本轮错误。网页「日志 → 导出错误日志」可下载带北京时间、原始 UTC 时间和相邻记录的 TXT。弹窗重绘时截图会短暂重试。请同步更新眼镜端。
@@ -65,7 +69,7 @@ are never modified, and one click puts the goggles back the way they were.
 <p align="center">
   <img src="docs/images/settings-on-goggles.png" alt="The tinkerglass settings on the goggles, over the stock home screen with the Aurora background" width="720">
   <br>
-  <sub><i>More → tinkerglass: mod settings rendered over the stock menu (captured with <code>./tg dev snap</code>).</i></sub>
+  <sub><i>More → deepsek: mod settings rendered over the stock menu (captured with <code>./tg dev snap</code>).</i></sub>
 </p>
 
 ## Highlights

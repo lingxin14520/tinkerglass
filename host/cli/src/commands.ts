@@ -548,7 +548,7 @@ register("doctor", {
 });
 
 register("network", {
-  summary: "show or change the Network mod's hotspot or join settings; passwords show only with --show-psk. the More → Tinkerglass → Apps → Network switch turns the link on and off; More → Tinkerglass → Apps → Screen Cast streams over it while it is up (tg screencast --discover)",
+  summary: "show or change the Network mod's hotspot or join settings; passwords show only with --show-psk. the More → deepsek → Apps → Network switch turns the link on and off; More → deepsek → Apps → Screen Cast streams over it while it is up (tg screencast --discover)",
   usage: NETWORK_USAGE,
   run: async (a, out) => {
     const show = shows(a, "show-psk");
