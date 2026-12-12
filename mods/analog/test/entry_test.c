@@ -19,6 +19,9 @@ int stock_ui_aircraft_state(void) { return -1; }
 void stock_ui_set(int analog, int connecting, const char *message) { (void)analog; (void)connecting; (void)message; }
 void stock_ui_refuse_later(const char *why) { (void)why; }
 
+static int link_up, reads;
+static int connected_probe(void *p) { (void)p; return link_up; }
+static int motors_probe(void *p) { (void)p; reads++; return 1; }
 static int toggled[2];
 static void *toggled_self;
 static void fake_vst_toggle(void *self) { toggled[0]++; toggled_self = self; }
@@ -95,6 +98,15 @@ int main(void)
     CHECK(!test_works("state=starting\n") && !test_works("state=digital\n") && !test_works(""), "anything else does not prove that it works");
 
     /* ---- is an O4 aircraft flying ---- */
+    int64_t hold = 0;
+    CHECK(!stock_ui_sample(NULL, connected_probe, motors_probe, 0, &hold), "no status at startup");
+    CHECK(!stock_ui_sample(&hold, connected_probe, motors_probe, 50, &hold) && !reads, "no telemetry while disconnected");
+    link_up = 1;
+    CHECK(stock_ui_sample(&hold, connected_probe, motors_probe, 100, &hold) && reads == 1, "connected motor observation");
+    link_up = 0;
+    CHECK(stock_ui_sample(&hold, connected_probe, motors_probe, 200, &hold) && reads == 1, "link loss retains hold");
+    CHECK(stock_ui_sample(NULL, connected_probe, motors_probe, 500, &hold), "missing object preserves hold");
+    CHECK(!stock_ui_sample(NULL, connected_probe, motors_probe, 10100, &hold) && reads == 1, "hold expires normally");
     int64_t until = 0;
     CHECK(!stock_ui_is_flying(0, 0, 1000, &until) && !stock_ui_is_flying(0, 1, 1000, &until), "no aircraft, whatever its last motors: free");
     CHECK(!stock_ui_is_flying(1, 0, 2000, &until) && stock_ui_is_flying(1, 1, 3000, &until), "connected: the motors decide");

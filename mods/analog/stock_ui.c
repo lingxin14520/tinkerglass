@@ -400,7 +400,7 @@ static void watch_aircraft(void *root)
     next = now + 250;
     if (g_refused && now >= g_refused) { g_refused = 0; toast_again(root); }
     void *s = g_auto_object(A.status, A.status_class);      /* with analog on there is no aircraft, unless that failed */
-    const int flying = s ? stock_ui_is_flying(A.connected(s) & 0xff, A.motors(s) & 0xff, now, &until) : 0;
+    const int flying = stock_ui_sample(s, A.connected, A.motors, now, &until);
     __atomic_store_n(&g_flying, flying, __ATOMIC_RELAXED);
     __atomic_store_n(&g_aircraft_state, s ? flying : -1, __ATOMIC_RELAXED);
 }
@@ -427,7 +427,8 @@ static void refuse_now(void *arg)
 void stock_ui_refuse_later(const char *why)
 {
     __atomic_store_n(&g_why_next, why, __ATOMIC_RELEASE);
-    if (g_display) g_display->ui_post(refuse_now, NULL);
+    const tg_display_api *display = __atomic_load_n(&g_display, __ATOMIC_ACQUIRE);
+    if (display) display->ui_post(refuse_now, NULL);
 }
 
 static void apply(void *arg)
@@ -466,9 +467,10 @@ static void apply(void *arg)
 void stock_ui_set(int analog, int connecting, const char *message)
 {
     static int settled = 1, digital;
-    if (!g_display) return;
+    const tg_display_api *display = __atomic_load_n(&g_display, __ATOMIC_ACQUIRE);
+    if (!display) return;
     digital = analog ? 0 : digital + 1;
-    if (digital >= RADIO_SETTLE && __atomic_load_n(&g_type_waits, __ATOMIC_ACQUIRE) && g_display->ui_post(set_type, NULL) == 0)
+    if (digital >= RADIO_SETTLE && __atomic_load_n(&g_type_waits, __ATOMIC_ACQUIRE) && display->ui_post(set_type, NULL) == 0)
         __atomic_store_n(&g_type_waits, 0, __ATOMIC_RELAXED);
     if (analog != g_on) { __atomic_store_n(&g_on, analog, __ATOMIC_RELAXED); settled = 0; }
     /* while analog always again: the UI builds and changes its views as it likes */
@@ -476,7 +478,7 @@ void stock_ui_set(int analog, int connecting, const char *message)
     g_connecting_next = analog && connecting;
     snprintf(g_message_next, sizeof g_message_next, "%s", analog ? message : "");
     __atomic_store_n(&g_pending, 1, __ATOMIC_RELAXED);
-    if (g_display->ui_post(apply, NULL) < 0) __atomic_store_n(&g_pending, 0, __ATOMIC_RELAXED);
+    if (display->ui_post(apply, NULL) < 0) __atomic_store_n(&g_pending, 0, __ATOMIC_RELAXED);
     else if (!analog) settled = 1;
 }
 
@@ -591,5 +593,5 @@ void stock_ui_start(const tg_host *host)
     g_toast_class = U.toast;
     if (U.count && U.at && U.osd && A.motors && A.connected && A.status && A.status_class && g_auto_object)
         __atomic_store_n(&g_watch_ready, 1, __ATOMIC_RELEASE);
-    g_display = d;
+    __atomic_store_n(&g_display, d, __ATOMIC_RELEASE);
 }

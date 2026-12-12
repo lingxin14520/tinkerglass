@@ -19,6 +19,14 @@ static inline int stock_ui_is_flying(int connected, int motors, int64_t now_ms, 
     if (connected) *until = motors ? now_ms + 10000 : 0;
     return now_ms < *until;
 }
+/* Check the link before querying telemetry. On startup the OSD object
+ * can exist before the corresponding aircraft data is available. */
+static inline int stock_ui_sample(void *s, int (*connected)(void *), int (*motors)(void *),
+                                  int64_t now, int64_t *until)
+{
+    const int linked = s && (connected(s) & 0xff);
+    return stock_ui_is_flying(linked, linked && (motors(s) & 0xff), now, until);
+}
 /* Any thread: a connected O4 aircraft has its motors on, or had when the link went less than 10 s ago */
 int stock_ui_flying(void);
 /* Display only. -1 until the UI has a valid observation, otherwise 0 or 1. */

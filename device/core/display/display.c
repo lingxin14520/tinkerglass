@@ -77,6 +77,7 @@
 #include "bgsupp.h"
 #include "badge.h"
 #include "safecopy.h"
+#include "capture_card.h"
 
 TG_MOD("core.display");
 
@@ -385,7 +386,7 @@ static int g_ew_ok = -1;
 /* The mapped frame file of one popup. The worker creates it; popup_remove (UI thread, posted
  * after every apply that uses it) unmaps and frees it. Validated geometry is cached at map time
  * so a torn or truncated shared file cannot cause out-of-bounds reads. */
-typedef struct { tg_popup_hdr *map; size_t len; int fd; ino_t ino; int x, y, w, h; } popmap;
+typedef struct { tg_popup_hdr *map; size_t len; int fd; ino_t ino; int x, y, w, h, capture_logged, shown; } popmap;
 static popmap *g_pm;                         /* worker only */
 static volatile int g_pop_pending;           /* an apply is queued */
 static volatile uint32_t g_pop_have;         /* the frame the bitmap holds (0: none usable) */
@@ -524,6 +525,7 @@ static void popup_apply(void *arg) {
         g_pop_parent = root;
         g_pop_group = group; g_pop_view = view; g_pop_raw = raw; g_pop_pm = pm;
         TG_LOG(H, TG_INFO, "popup shown (%dx%d at %d,%d)", pm->w, pm->h, pm->x, pm->y);
+        __atomic_store_n(&pm->shown, 1, __ATOMIC_RELEASE);
         popup_ack(1);
     } else {
         a = tg_popup_area(hd, seq, __atomic_load_n(&g_pop_have, __ATOMIC_RELAXED));
@@ -588,7 +590,7 @@ static popmap *popup_map(void) {
     }
     popmap *pm = malloc(sizeof *pm);
     if (!pm) { munmap(m, (size_t)st.st_size); close(fd); return NULL; }
-    *pm = (popmap){ m, (size_t)st.st_size, fd, st.st_ino, h.x, h.y, h.w, h.h };
+    *pm = (popmap){ m, (size_t)st.st_size, fd, st.st_ino, h.x, h.y, h.w, h.h, 0, 0 };
     return pm;
 }
 
@@ -987,6 +989,31 @@ static void screencap_refuse(const char *why) {
     TG_LOG(H, TG_WARN, "screencap: %s", why);
 }
 
+/* The worker owns g_pm until it queues popup_remove. During capture it
+ * cannot queue a removal. Verify the owner and inode again after copying. */
+static int capture_popup(popmap *pm, uint32_t *copy) {
+    capture_card c = { pm->x, pm->y, pm->w, pm->h, NULL };
+    c.pixels = malloc((size_t)c.w * c.h * sizeof *c.pixels);
+    if (!c.pixels) return -1;
+    int ok = 0;
+    for (int i = 0; i < 6 && !ok; i++) {
+        if (i) usleep(3000);
+        ok = capture_read(pm->fd, c, TG_SCREEN_W, TG_SCREEN_H);
+    }
+    struct stat st;
+    int current = stat(g_pop, &st) == 0 && st.st_ino == pm->ino && lock_held(g_pop_lock, "popup");
+    if (ok && current) {
+        int present = capture_present(copy, TG_SCREEN_W, c);
+        capture_compose(copy, TG_SCREEN_W, c, present);
+        if (!pm->capture_logged) {
+            TG_LOG(H, TG_INFO, "screencap: popup %dx%d %s", c.w, c.h, present ? "in GUI" : "composited");
+            pm->capture_logged = 1;
+        }
+    }
+    free(c.pixels);
+    return current && !ok ? -1 : 0;
+}
+
 static void screencap(int scale) {
     /* no GUI frame since this UI started: any buffer would be a stale picture (an
      * old screen while the display is dark) */
@@ -998,10 +1025,21 @@ static void screencap(int scale) {
     int n = find_framebuffers(fbs);
     if (!n) { screencap_refuse("no framebuffer"); return; }
     int idx = pick_buffer(fbs, n);
+    uint32_t *copy = NULL;
+    if (g_pm && __atomic_load_n(&g_popup_now, __ATOMIC_RELAXED) &&
+        __atomic_load_n(&g_pm->shown, __ATOMIC_ACQUIRE)) {
+        copy = malloc(FRAME_SIZE);
+        if (!copy || safe_copy(&g_sc, copy, fbs[idx], FRAME_SIZE) < 0 || capture_popup(g_pm, copy) < 0) {
+            free(copy);
+            screencap_refuse("popup snapshot unavailable, retry");
+            return;
+        }
+        fbs[idx] = copy;
+    }
     char tmp[300];
     snprintf(tmp, sizeof tmp, "%s.tmp", g_cap);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0) { TG_LOG(H, TG_WARN, "screencap: %s", strerror(errno)); return; }
+    if (fd < 0) { free(copy); screencap_refuse("cannot create capture"); return; }
     int rc = 0;
     if (scale == 1) {
         rc = write_all(fd, fbs[idx], FRAME_SIZE);
@@ -1017,10 +1055,11 @@ static void screencap(int scale) {
         free(rows);
         free(out);
     }
+    free(copy);
     close(fd);
     /* no log line on success: the web remote asks about once a second */
     if (rc != 0 || rename(tmp, g_cap) != 0) {
-        TG_LOG(H, TG_WARN, "screencap failed");
+        screencap_refuse("frame read or write failed, retry");
         unlink(tmp);
     }
 }

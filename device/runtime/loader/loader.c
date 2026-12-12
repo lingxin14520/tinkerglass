@@ -134,8 +134,13 @@ static void on_crash(int sig, siginfo_t *si, void *ucv) {
     char line[512], offset[40] = "";
     if (di.dli_fbase && pc >= (unsigned long)di.dli_fbase)
         snprintf(offset, sizeof offset, " offset=0x%lx", pc - (unsigned long)di.dli_fbase);
-    snprintf(line, sizeof line, "sig=%d pc=0x%lx addr=0x%lx lib=%s%s\n", sig, pc,
-             (unsigned long)(si ? si->si_addr : 0), lib, offset);
+    /* Preserve the nearest exported symbol from the existing lookup.
+     * Never walk a potentially corrupt stack in a signal handler. */
+    char symbol[136] = "";
+    if (di.dli_sname && di.dli_saddr && pc >= (unsigned long)di.dli_saddr)
+        snprintf(symbol, sizeof symbol, " symbol=%.96s+0x%lx", di.dli_sname, pc - (unsigned long)di.dli_saddr);
+    snprintf(line, sizeof line, "sig=%d pc=0x%lx addr=0x%lx lib=%s%s%s\n", sig, pc,
+             (unsigned long)(si ? si->si_addr : 0), lib, offset, symbol);
     write_small(g_crash_path, line);
     sigaction(sig, &g_old[sig], NULL);       /* hand over to the previous handler */
     if (sig == SIGABRT) raise(sig);          /* faults re-trigger when we return */
