@@ -9,6 +9,10 @@
 #include <string.h>
 
 #include "ui_internal.h"
+#include "tgc.h"
+#include "appearance.h"
+
+static tg_art g_art;
 
 /* ---- palette (Dreamy DeepSeek Whale Starry Pearl theme) ---------------- */
 #define C_BG_TOP     0xfff5f3fcu
@@ -36,6 +40,15 @@ static uint32_t *g_backdrop;                              /* cached POP_W x POP_
 
 static void whale_load(const char *dir) {
     char p[512];
+    if (!g_whale.rgb) {
+        tgc_path(p, sizeof p, TG_PATH_DATA "/settings");
+        if (art_read(p, &g_art, NULL, NULL) && (g_art.flags & TG_ART_PORTRAIT)) {
+            uint8_t *rgb = malloc(TG_ART_RGB_BYTES);
+            if (rgb && art_read(p, &g_art, NULL, rgb) && (g_art.flags & TG_ART_PORTRAIT)) {
+                g_whale.rgb = rgb; g_whale.w = TG_ART_W; g_whale.h = TG_ART_H; g_whale.fmt = 2;
+            } else free(rgb);
+        }
+    }
     if (!g_whale.rgb) {
         snprintf(p, sizeof p, "%s/whale.tgi", dir);
         FILE *fp = fopen(p, "rb");
@@ -80,6 +93,7 @@ static void whale_load(const char *dir) {
 }
 
 static void whale_free(void) {
+    memset(&g_art, 0, sizeof g_art);
     free(g_whale.rgb); g_whale.rgb = NULL; g_whale.w = g_whale.h = g_whale.fmt = 0;
     free(g_frame.rgba); g_frame.rgba = NULL; g_frame.w = g_frame.h = 0;
     free(g_backdrop); g_backdrop = NULL;
@@ -1250,6 +1264,47 @@ static void pane_text(const tg_ui_screen *s) {
 }
 #endif
 
+/* Animate the already composed content, never the pointer or its targets.
+ * Skip intermediate frames when the display is slow. A key finishes the slide
+ * immediately and is delivered exactly once to the normal input loop. */
+int tg_ui_slide(tg_ui *ui, int direction) {
+    int key = TG_UI_NONE;
+#ifndef TG_HOST
+    if (direction && ui->popup && g_backdrop && !(g_art.flags & TG_ART_REDUCED) &&
+        !ui_motion_visible(&ui->motion)) {
+        const int x = PAD + RAIL_W + PANE_GAP, y = 14 + TITLE_H + 10 + TABBAR_H + 14;
+        const int w = POP_W - PAD - x, h = POP_H - PAD - y;
+        uint32_t *target = ui->px + (POP_Y + y) * TG_UI_W + POP_X + x;
+        uint32_t *final = malloc((size_t)w * h * 4);
+        if (final) {
+            for (int j = 0; j < h; j++) memcpy(final + j*w, target + j*TG_UI_W, w*4);
+            int64_t start = tgc_mono_ms();
+            for (int frame = 0; frame < 5; frame++) {
+                int64_t left = 136 - (tgc_mono_ms() - start);
+                if (left <= 0 || left > 136) break;
+                int offset = (int)(42 * left * left * left / (136 * 136 * 136));
+                if (!offset || ui_motion_visible(&ui->motion)) break;
+                int gap = direction > 0 ? 0 : w - offset;
+                for (int j = 0; j < h; j++) {
+                    uint32_t *dst = target + j*TG_UI_W;
+                    memcpy(dst + gap, g_backdrop + (y+j)*POP_W + x + gap, offset*4);
+                    memcpy(dst + (direction > 0 ? offset : 0), final + j*w + (direction > 0 ? 0 : offset), (w-offset)*4);
+                }
+                tg_ui_present(ui);
+                key = tg_ui_key(ui, 24);
+                if (key != TG_UI_NONE) break;
+            }
+            for (int j = 0; j < h; j++) memcpy(target + j*TG_UI_W, final + j*w, w*4);
+            free(final);
+        }
+    }
+#else
+    (void)direction;
+#endif
+    tg_ui_present(ui);
+    return key;
+}
+
 void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     tg_ui_targets_clear(ui);
     pb c = cbox(ui);
@@ -1283,8 +1338,7 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
         tg_ui_outline(ui, right.x, right.y, right.w, right.h, 26, 2, C_LAV_EDGE);
     }
 
-    /* Clean "deepsek" title & close glyph on top frosted glass title bar */
-    tg_ui_text(ui, TG_FONT_STRONG, tb_x + 30, tb_y + 4, "deepsek", C_TEXT);
+    text_fit(ui, TG_FONT_STRONG, tb_x + 30, tb_y + 4, *g_art.name ? g_art.name : "Tinkerglass", 218, C_TEXT);
     tg_ui_text(ui, TG_FONT_STRONG, tb_x + tb_w - 46, tb_y + 3, "×", C_MUTED);
     tg_ui_target_rect(ui, TG_UI_CLOSE_AREA, 0, tb_x + tb_w - 64, tb_y, 64, TITLE_H);
     draw_live(ui, s, tb_x + 258, tb_y, tb_w - 338);

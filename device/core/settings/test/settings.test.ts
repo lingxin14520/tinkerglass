@@ -5,6 +5,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, join, resolve } from "node:path";
+import { defaults, encodeArt, ICON, PORTRAIT } from "../../../../host/web/src/lib/appearance.ts";
 import { linuxC } from "../../../../host/testing.ts";
 import { fileURLToPath } from "node:url";
 import { menuText, settingsText } from "../../../../host/core/src/plan.ts";
@@ -632,6 +633,26 @@ const lastFrame = (dir: string, prefix: string) => {
   const names = readdirSync(dir).filter((f) => f.startsWith(prefix)).sort();
   return join(dir, names[names.length - 1]);
 };
+
+test("web artwork renders inside the arch, truncated overrides fall back to the original", () => {
+  const r = root(), dir = mkdtempSync(join(TMP, "art-"));
+  const data = join(r, "data/tinkerglass/data/settings");
+  mkdirSync(data, { recursive: true });
+  const file = join(data, "appearance.bin");
+  function sample() {
+    run(r, "", join(dir, "art-%02d.ppm"));
+    return pixels(lastFrame(dir, "art-"))(534, 620);
+  }
+  const original = sample();
+  const portrait = new Uint8Array(PORTRAIT);
+  for (let i = 0; i < portrait.length; i += 3) portrait[i] = 255;
+  const raw = encodeArt({ ...defaults(), name: "Pilot", icon: new Uint8Array(ICON), portrait });
+  writeFileSync(file, raw);
+  const [red, green, blue] = sample();
+  assert.ok(red > 215 && green < 60 && blue < 60, String([red, green, blue]));
+  writeFileSync(file, raw.slice(0, -1));
+  assert.deepEqual(sample(), original);
+});
 
 test("the ornate glass title bar and true-color full-height DeepSeek arch portrait render cleanly", () => {
   const dir = mkdtempSync(join(TMP, "frames-"));

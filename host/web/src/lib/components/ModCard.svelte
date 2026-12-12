@@ -193,7 +193,7 @@
       <summary>{i18n.t("详细信息", "Details")}</summary>
       <div class="stack tight details-body">
         {#if isAnalogChannelTool(manifest)}
-          <p>{i18n.t("频道工具位于「更多 → deepsek → 应用」。此包缺少接收服务和「状态 → 切换」机型入口。", "Open the channel tool under More → deepsek → Apps. This bundle omits the receiver service and the Status → Switch aircraft entry.")}</p>
+          <p>{i18n.t("频道工具位于「更多 → Tinkerglass → 应用」。此包缺少接收服务和「状态 → 切换」机型入口。", "Open the channel tool under More → Tinkerglass → Apps. This bundle omits the receiver service and the Status → Switch aircraft entry.")}</p>
         {:else}
           {#if manifest.description}<p>{manifest.description}</p>{/if}
           {#if manifest.capabilities?.length}<p>{i18n.t("功能：", "Does: ")}{manifest.capabilities.join(" · ")}</p>{/if}

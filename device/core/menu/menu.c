@@ -43,6 +43,7 @@
 
 #include "tg.h"
 #include "tg_request.h"
+#include "../../lib/ui/appearance.h"
 
 TG_MOD("core.menu");
 
@@ -405,11 +406,18 @@ static void inject(void *self, void *menudata, int add_stock) {
         if (tmpl[4]) memcpy(s->act_data, (void *)tmpl[4], 64);
         ((unsigned long *)s->act_data)[4] = (unsigned long)s;
         ((unsigned long *)s->act_data)[5] = (unsigned long)on_tap;
-        void *name = g_new_str(s->label);              /* EW GC frees them */
-        void *sub = s->subtitle[0] ? g_new_str(s->subtitle) : NULL;
+        tg_art art = {0};
+        char dir[512];
+        int custom = !strcmp(s->id, "core.settings.0") &&
+            H->path(TG_PATH_KIND_DATA, "core.settings", dir, sizeof dir) > 0 &&
+            art_read(dir, &art, g_icon_buf, NULL);
+        void *name = g_new_str(custom ? art.name : s->label);
+        const char *subtitle = custom ? art.subtitle : s->subtitle;
+        void *sub = *subtitle ? g_new_str(subtitle) : NULL;
         if (sub) ((unsigned long *)s->act_data)[6] = (unsigned long)sub;
         int w = 0, h = 0;
-        void *icon = s->icon[0] && load_icon(s->icon, &w, &h) ? make_icon(w, h, g_icon_buf) : make_icon(iw, ih, NULL);
+        void *icon = (art.flags & TG_ART_ICON) ? make_icon(104, 104, g_icon_buf) :
+                     s->icon[0] && load_icon(s->icon, &w, &h) ? make_icon(w, h, g_icon_buf) : make_icon(iw, ih, NULL);
         memcpy(s->item_data, tmpl, 256);
         unsigned long *d = (unsigned long *)s->item_data;
         d[4] = (unsigned long)s->act_data;

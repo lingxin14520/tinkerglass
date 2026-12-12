@@ -6,6 +6,7 @@
   import { i18n } from "#web/i18n.svelte.ts";
   import { toasts } from "#web/toast.svelte.ts";
   import { updates } from "#web/update.svelte.ts";
+  import Appearance from "./Appearance.svelte";
   import BootStart from "./BootStart.svelte";
   import ConsoleHub from "./ConsoleHub.svelte";
   import Developer from "./Developer.svelte";
@@ -290,6 +291,9 @@
     <Logs />
   {:else}
     <div class="stack">
+      {#key app.g}
+        <Appearance />
+      {/key}
       <div class="card ios-enter">
         <div class="stack tight">
           <h3>{i18n.t("自定义网站/控制台名称", "Custom App Name")}</h3>

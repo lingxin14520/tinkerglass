@@ -6,7 +6,7 @@ test("More launches the settings console with a native premultiplied icon", () =
   const root = new URL("../", import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL("mod.json", root), "utf8"));
   const entry = manifest.menu[0];
-  assert.equal(entry.label, "deepsek");
+  assert.equal(entry.label, "Tinkerglass");
   assert.equal(entry.subtitle, "G3 Control Center");
   assert.equal(entry.run, "tinkerglass_settings");
   assert.ok(manifest.assets.includes(entry.icon));

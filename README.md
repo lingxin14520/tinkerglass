@@ -9,9 +9,9 @@
 
 ### Mods for the DJI Goggles 3, installed from the browser
 
-## 0.4.18 眼镜控制中心
+## 0.4.19 眼镜菜单外观
 
-在眼镜原厂「更多」中选择蓝紫白鲸图标的 **deepsek**，即可进入 G3 Control Center。安装眼镜端更新后生效，原有模组和设置继续沿用。
+原厂「更多」默认显示 Tinkerglass 和青色圆环图标。更新眼镜端后，在网页「更多设置 → 眼镜菜单外观」可修改名称、副标题、图标和控制中心左侧插画，或选用 deepsek 白鲸。原厂文字接口使用可打印 ASCII 字符。图片在本机居中裁切，图标为 104×104，插画为 316×730。点击「保存到眼镜」后重新打开菜单。如原厂菜单仍显示旧图标，请重启模组。恢复默认也需要保存。标签切换和二级设置默认滑动过渡，可勾选「减少动效」关闭。
 
 ## 0.4.17 日志与截图
 
@@ -69,7 +69,7 @@ are never modified, and one click puts the goggles back the way they were.
 <p align="center">
   <img src="docs/images/settings-on-goggles.png" alt="The tinkerglass settings on the goggles, over the stock home screen with the Aurora background" width="720">
   <br>
-  <sub><i>More → deepsek: mod settings rendered over the stock menu (captured with <code>./tg dev snap</code>).</i></sub>
+  <sub><i>More → tinkerglass: mod settings rendered over the stock menu (captured with <code>./tg dev snap</code>).</i></sub>
 </p>
 
 ## Highlights

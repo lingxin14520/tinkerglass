@@ -909,7 +909,7 @@ static uint64_t screen_hash(const tg_ui_screen *s) {
     return h ? h : 1;
 }
 
-static void render(tg_ui *ui, console_t *c, frame_t *f) {
+static int render(tg_ui *ui, console_t *c, frame_t *f, int direction) {
     g_strn = 0;
     f->n = f->first_line = 0;
     tg_ui_tab tabs[NTABS];
@@ -946,10 +946,10 @@ static void render(tg_ui *ui, console_t *c, frame_t *f) {
                         .head = head, .live = footer, .nlive = nfooter, .items = f->it, .n = f->n, .sel = *selection(c), .hint = hint };
     /* a log or status change often shows nowhere (an info line on Home): a full redraw costs ~0.1 s of CPU */
     uint64_t h = screen_hash(&sc);
-    if (h == g_drawn) return;
+    if (h == g_drawn) return TG_UI_NONE;
     g_drawn = h;
     tg_ui_pane(ui, &sc);
-    tg_ui_present(ui);
+    return tg_ui_slide(ui, direction);
 }
 
 static int page_key(tg_ui *ui, console_t *c, int key) {
@@ -1161,19 +1161,23 @@ int main(void) {
     console_t c = { .page = -1, .action = ACT_NONE };
     remember_load(&c);
     frame_t frame;
-    int draw = 1;
+    int draw = 1, direction = 0;
     refresh(&c);
     int64_t polled = tgc_mono_ms();
     for (;;) {
-        if (draw) render(ui, &c, &frame);
+        int key = draw ? render(ui, &c, &frame, direction) : TG_UI_NONE;
+        direction = 0;
         int interval = refresh_interval();
         int64_t elapsed = tgc_mono_ms() - polled;
         int timeout = c.note ? NOTE_MS : elapsed < interval ? interval - (int)elapsed : 0;
-        int key = tg_ui_key(ui, timeout);
+        if (key == TG_UI_NONE) key = tg_ui_key(ui, timeout);
         draw = c.note != NULL;
         c.note = NULL; c.failed = 0;
         if (key != TG_UI_NONE) {
+            int old_tab = c.tab, old_page = c.page;
             if (handle_key(ui, &c, &frame, key) && (prepare_close(&c) || key == TG_UI_EXIT)) break;
+            if (old_page != c.page) direction = c.page < 0 ? -1 : 1;
+            else if (old_tab != c.tab) direction = key == TG_UI_LEFT ? -1 : 1;
             draw = 1;
             g_drawn = 0;   /* a dialog, dropdown or detail may have drawn over the canvas */
         }

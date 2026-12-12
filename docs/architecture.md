@@ -435,7 +435,7 @@ tinkerglass settings app, the web app's form for a mod's `config` stays as the f
 | Changes to DJI's own screens | only entries in DJI's menus (`core.menu`) and narrow hooks (`background`) | patching DJI's widget objects per mod breaks with every firmware and takes the stock UI down with it |
 
 Implemented: `device/lib/ui` (`tg_ui.h`; a program opts in with `"use": ["ui"]`) and the
-settings app `core.settings` (More → deepsek, the only entry tinkerglass adds there). It is a
+settings app `core.settings` (More → Tinkerglass, the only entry tinkerglass adds there). It is a
 console with a rail of five categories: Home (read-only status: cards, a row per mod that
 declares one, devices and viewers, recent errors: [mods.md](mods.md#home)), Apps (the mods' menu
 entries by their `kind`), Settings (a page per mod), Logs (tinkerglass.log and the logs mods

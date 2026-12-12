@@ -1,37 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="104" height="104" viewBox="0 0 104 104">
   <defs>
-    <linearGradient id="sea" x1=".12" y1="0" x2=".85" y2="1">
-      <stop stop-color="#52e1ff"/>
-      <stop offset=".4" stop-color="#3389ff"/>
-      <stop offset=".74" stop-color="#4156ed"/>
-      <stop offset="1" stop-color="#7656ed"/>
+    <linearGradient id="ring" x1="18" y1="12" x2="78" y2="94" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b7fff1"/><stop offset=".48" stop-color="#62eee4"/><stop offset="1" stop-color="#58acff"/>
     </linearGradient>
-    <linearGradient id="edge" x2=".4" y2="1">
-      <stop stop-color="#d0fcff"/>
-      <stop offset="1" stop-color="#c9cbff" stop-opacity=".26"/>
-    </linearGradient>
-    <linearGradient id="pearl" x1=".4" x2=".6" y2="1">
-      <stop stop-color="#fff"/>
-      <stop offset=".64" stop-color="#f4fcff"/>
-      <stop offset="1" stop-color="#b7ecff"/>
-    </linearGradient>
-    <linearGradient id="fin" x2=".6" y2="1">
-      <stop stop-color="#7dcaff"/>
-      <stop offset="1" stop-color="#e3fbff"/>
-    </linearGradient>
-    <clipPath id="tile"><rect x="7" y="7" width="90" height="90" rx="26"/></clipPath>
+    <radialGradient id="lens" cx=".32" cy=".2" r=".84">
+      <stop stop-color="#edffff"/><stop offset=".44" stop-color="#86f9e4"/><stop offset="1" stop-color="#36b8db"/>
+    </radialGradient>
   </defs>
-  <g clip-path="url(#tile)">
-    <rect x="7" y="7" width="90" height="90" fill="url(#sea)"/>
-    <path d="M5 56Q26 17 69 17Q93 17 106 -6H0Z" fill="#fff" opacity=".12"/>
-    <path d="M0 79C29 59 58 114 104 51V103H0Z" fill="#2013b2" opacity=".25"/>
-    <path d="M0 88C39 71 65 117 105 63V100H0Z" fill="#7edcff" opacity=".18"/>
-    <path fill="#fff" d="M37 19Q38.2 29 47 30Q38.2 31.3 37 41Q35.4 31.3 26.5 30Q35.4 29 37 19Z"/>
-    <circle cx="51" cy="24" r="2.6" fill="#bdffff"/>
-    <path fill="url(#pearl)" d="M18 58C18 47 28 41 40 41C54 41 60 51 68 50Q74 49 75 44C65 43 60 37 60 28Q71 27 76 36Q80 27 89 27Q90 40 81 44C81 61 68 76 46 76C32 76 20 70 18.5 62Q27 66 36 59C30 61 24 61 18 58Z"/>
-    <circle cx="35" cy="53" r="3.3" fill="#122969"/>
-    <circle cx="36" cy="52" r="1" fill="#fff"/>
-    <path d="M48 60Q51 71 44 81Q61 80 64 61Q55 66 48 60Z" fill="url(#fin)"/>
-  </g>
-  <rect x="7.8" y="7.8" width="88.4" height="88.4" rx="25" fill="none" stroke="url(#edge)" stroke-width="1.6"/>
+  <circle cx="52" cy="52" r="43" fill="#0f2734" stroke="url(#ring)" stroke-width="9"/>
+  <circle cx="52" cy="52" r="32" fill="#08161f" stroke="#489da6" stroke-opacity=".45" stroke-width="1.6"/>
+  <circle cx="52" cy="52" r="17" fill="url(#lens)"/>
+  <path d="M20 35A36 36 0 0 1 49 16" stroke="white" stroke-opacity=".7" stroke-width="2" fill="none" stroke-linecap="round"/>
 </svg>
