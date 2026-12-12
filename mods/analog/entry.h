@@ -4,6 +4,10 @@
 
 #include "tg.h"
 
+/* Paths are initialised before starting the menu worker. */
+int analog_service_running(void);
+void analog_ui_result(int installed);
+
 /* Start the consumer thread (a detached worker). 0 = running. */
 int analog_entry_start(const tg_host *host);
 

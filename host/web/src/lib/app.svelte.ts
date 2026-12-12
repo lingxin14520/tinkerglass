@@ -20,7 +20,7 @@ import { isCore } from "#core/mod/manifest.ts";
 import { detectLegacy, type LegacyInstall } from "#core/legacy.ts";
 import { defaultSelection, updateFor, type Update } from "#core/plan.ts";
 import { stayedEnforcing } from "#core/selinux.ts";
-import { isRunning } from "#core/session.ts";
+import { isRunning, reloadHealthy } from "#core/session.ts";
 import { enableAdb, UsbClaimError } from "#core/usb.ts";
 import { i18n } from "./i18n.svelte.ts";
 import { connection } from "./connection.svelte.ts";
@@ -673,14 +673,14 @@ class App {
   /** After a UI reload over the link: tgd writes a new session line (a new UI pid); wait until
    *  that one passed its health check. The link itself stays (core.link is not restarted). */
   private async reloaded(before: string): Promise<SessionResult> {
-    const end = Date.now() + 60_000;
+    const end = Date.now() + 90_000;
     let s: TgdStatus | null = null;
     while (Date.now() < end && this.g) {
       await sleep(1000);
       s = await this.g.status().catch(() => null);
-      if (s?.session.info && s.session.info !== before && isHealthy(s)) return { ok: true, status: s };
+      if (reloadHealthy(before, s)) return { ok: true, status: s };
     }
-    return { ok: !!s && isHealthy(s), status: s };
+    return { ok: false, status: s };
   }
 
   restart = () => this.guard("Restarting", () => this.watched("restart", "Restarting the mods",

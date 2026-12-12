@@ -7,6 +7,7 @@
 
 /* After the build check; without it nothing here ever does anything. */
 void stock_ui_start(const tg_host *host);
+void stock_ui_enable_watch(void);
 /* From the entry worker, every round: does the radio belong to the analog service? */
 #define STOCK_UI_MESSAGE 160    /* bytes */
 /* While analog: connecting, DJI's "Connecting to" line is about us; message, for its message box, "": none */

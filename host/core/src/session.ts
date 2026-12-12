@@ -39,6 +39,13 @@ export function sessionView(s: TgdStatus | null): SessionView {
   return { running: !!s?.session.running, ui, started: info.started ?? null, healthy: isHealthy(s), report };
 }
 
+/** Health and started can change on the old UI while a reload is pending. */
+export function reloadHealthy(before: string, current: TgdStatus | null): boolean {
+  const previous = kv(before).ui;
+  const { ui, healthy } = sessionView(current);
+  return previous > 0 && ui !== null && ui !== previous && healthy;
+}
+
 /** The mods run: tgd's health check passed, or the loader's early report (usually a few
  *  seconds after the UI started) says every module loaded and the UI draws. For showing "running" only; decisions
  *  wait for `isHealthy`. */

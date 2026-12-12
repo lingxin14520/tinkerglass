@@ -294,6 +294,14 @@ static int build_ok(const char *prop)
     return 0;
 }
 
+/* Loading libew_gls is not proof that its UI objects are ready. Keep
+ * fresh starts out of the stock startup window. A surviving receiver
+ * needs its UI back as soon as the new process has drawn a frame. */
+static int can_attach(unsigned ticks, unsigned long frames, int receiving)
+{
+    return frames && (receiving || ticks >= TG_LIMIT_UI_SETTLE_S * 4u);
+}
+
 #ifdef TG_ANALOG_TEST
 /* Host tests reach into the statics through this file being #included. */
 void test_reset(void)
@@ -332,28 +340,50 @@ static void resolve(void *h, ew_syms_t *s)
     }
 }
 
+/* The worker may exit before this callback runs. The symbol table has
+ * process lifetime and is published once through core.display's queue. */
+static ew_syms_t pending;
+static void attach_on_ui(void *arg)
+{
+    (void)arg;
+    const int ok = install(&pending);
+    if (ok) stock_ui_enable_watch();
+    analog_ui_result(ok);
+}
+
 /* The loader runs before dji_glasses has loaded libew_gls.so. */
 static void *worker(void *arg)
 {
     (void)arg;
-    for (int i = 0; i < 160; i++) {   /* up to 40 s */
+    const tg_display_api *d = H->service_get(TG_SERVICE_DISPLAY, TG_DISPLAY_VERSION);
+    if (!d || !d->ui_post || !d->frames) {
+        analog_ui_result(0);
+        NOTE(TG_WARN, "not installed: display queue unavailable");
+        return NULL;
+    }
+    int prepared = 0;
+    NOTE(TG_INFO, "waiting for the UI before attaching ANALOG");
+    for (unsigned i = 0; ; i++, usleep(250 * 1000)) {
+        if (!can_attach(i, d->frames(), i < TG_LIMIT_UI_SETTLE_S * 4u && analog_service_running())) continue;
+        if (prepared) {
+            if (d->ui_post(attach_on_ui, NULL) == 0) return NULL;
+            continue;   /* queue full: retry without publishing another symbol table */
+        }
         void *h = dlopen("libew_gls.so", RTLD_NOW | RTLD_NOLOAD);
         if (!h) h = dlopen(TG_PATH_DJI_LIB_DIR "/libew_gls.so", RTLD_NOW | RTLD_NOLOAD);
         if (h) {
-            ew_syms_t s;
-            resolve(h, &s);
+            resolve(h, &pending);
+            record_start(H);
+            playback_start(H, g_dir);
+            see_through_start(H);
             stock_ui_start(H);
-            if (install(&s)) {
-                record_start(H);
-                playback_start(H, g_dir);
-                see_through_start(H);
-            }
+            prepared = 1;
+        } else if (i >= 160) {
+            analog_ui_result(0);
+            NOTE(TG_WARN, "not installed: libew_gls.so never loaded");
             return NULL;
         }
-        usleep(250 * 1000);
     }
-    NOTE(TG_WARN, "not installed: libew_gls.so never loaded");
-    return NULL;
 }
 
 __attribute__((visibility("default")))
@@ -376,15 +406,20 @@ int tg_mod_init(const tg_host *host)
         return 0;
     }
 
+    if (analog_entry_start(host) != 0) {
+        TG_LOG(H, TG_ERROR, "off: no entry thread");
+        return 0;
+    }
     pthread_t th;
     pthread_attr_t a;
     pthread_attr_init(&a);
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     int r = pthread_create(&th, &a, worker, NULL);
     pthread_attr_destroy(&a);
-    if (r != 0) TG_LOG(H, TG_ERROR, "off: no worker thread");
-    if (analog_entry_start(host) != 0)   /* consumes the press files */
-        TG_LOG(H, TG_ERROR, "off: no entry thread");
+    if (r != 0) {
+        analog_ui_result(0);
+        TG_LOG(H, TG_ERROR, "off: no worker thread");
+    }
     return 0;   /* everything above only declined; the start stays healthy */
 }
 #endif

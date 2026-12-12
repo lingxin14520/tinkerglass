@@ -3,7 +3,7 @@
   "sdk": "^1.0.0",
   "id": "analog",
   "name": "模拟图传",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "summary": "原厂 ANALOG 机型入口、图标和内置 5.8 GHz 模拟接收。",
   "description": "面向 Goggles 3 固件 01.00.1600 的 Beta 模组。包含接收程序、启动管理和频道工具；在「状态 → 切换」选择 ANALOG 后启动接收，选择原有机型恢复数字图传。本版集成仍需实机验收。",
   "authors": [

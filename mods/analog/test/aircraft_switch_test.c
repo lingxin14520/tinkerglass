@@ -171,6 +171,13 @@ static const char *slurp(const char *dir, const char *name)
 
 int main(void)
 {
+    const unsigned settle = TG_LIMIT_UI_SETTLE_S * 4u;
+    CHECK(!can_attach(0, 0, 0), "no menu access from the loader");
+    CHECK(!can_attach(32, 9, 0), "fresh UI at 8 s is still initialising");
+    CHECK(!can_attach(settle - 1, 12, 0), "hold for the entire startup window");
+    CHECK(!can_attach(settle, 0, 0), "wait for first frame even after settle");
+    CHECK(can_attach(settle, 1, 0), "attach once settled and drawing");
+    CHECK(!can_attach(1, 0, 1) && can_attach(1, 1, 1), "restore a running service after first frame");
     row_t rows[16];
     int n;
     char dir[] = "/tmp/tg_analog_XXXXXX", cmd[128];

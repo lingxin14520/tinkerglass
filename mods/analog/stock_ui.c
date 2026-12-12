@@ -590,8 +590,14 @@ void stock_ui_start(const tg_host *host)
     if (!g_group_class || !g_image_opacity) TG_LOG(H, TG_WARN, "the OSD keeps some of the last aircraft's parts in analog: missing symbols");
     const tg_display_api *d = host->service_get(TG_SERVICE_DISPLAY, 2);
     if (!ok || !d) { TG_LOG(H, TG_WARN, "the stock UI keeps its O4 parts: missing %s", d ? "symbols" : "core.display"); return; }
+    __atomic_store_n(&g_display, d, __ATOMIC_RELEASE);
+}
+
+/* Publish UI work only at a signal boundary on the main thread. */
+void stock_ui_enable_watch(void)
+{
+    if (!__atomic_load_n(&g_display, __ATOMIC_ACQUIRE)) return;
     g_toast_class = U.toast;
     if (U.count && U.at && U.osd && A.motors && A.connected && A.status && A.status_class && g_auto_object)
         __atomic_store_n(&g_watch_ready, 1, __ATOMIC_RELEASE);
-    __atomic_store_n(&g_display, d, __ATOMIC_RELEASE);
 }

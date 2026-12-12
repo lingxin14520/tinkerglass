@@ -333,6 +333,8 @@ static int service_runs(void)
     return held;
 }
 
+int analog_service_running(void) { return service_runs(); }
+
 /* As the menu starts an app: not our child, its own session, and without our
  * preloads. Its messages go to a file that starts anew with it. */
 static void service_start(void)
@@ -512,14 +514,29 @@ static void flying_step(void)
     was = now;
 }
 
+static int g_ui_ready;
+void analog_ui_result(int installed)
+{
+    __atomic_store_n(&g_ui_ready, installed ? 1 : -1, __ATOMIC_RELEASE);
+}
+
 static void *worker(void *arg)
 {
     econf_t c;
     (void)arg;
-    if (was_analog(&c)) g_coming = (START_AFTER_S + 5) * 1000 / POLL_MS;
+    /* No service command or widget access before setup on the UI thread.
+     * Count this wait towards the existing radio startup interval. */
+    int waited = 0, ready;
+    while (!(ready = __atomic_load_n(&g_ui_ready, __ATOMIC_ACQUIRE))) {
+        /* Leave two rounds after attach so the UI can publish telemetry. */
+        if (waited < START_AFTER_S * 1000 / POLL_MS - 2) waited++;
+        usleep(POLL_MS * 1000);
+    }
+    if (ready < 0) return NULL;
+    if (was_analog(&c)) g_coming = (START_AFTER_S + 5) * 1000 / POLL_MS - waited;
     /* The stock service starts the radio itself at this time; taking it away
      * in the middle only costs another start, but there is no hurry either. */
-    for (int i = 0; i < START_AFTER_S * 4; i++) {
+    for (int i = waited; i < START_AFTER_S * 1000 / POLL_MS; i++) {
         stock_ui_step();    /* the service outlives a restart of the UI */
         flying_step();
         home_step();

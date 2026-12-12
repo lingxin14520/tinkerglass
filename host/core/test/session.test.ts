@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { bootStartNote, bootStartPause, bootStartState, bootStartText, lastBoot, stateUnreadable } from "../src/bootstart.ts";
 import { device } from "../src/contract.ts";
 import type { TgdStatus } from "../src/tgd.ts";
-import { isRunning, kv, sessionPhase, sessionView, settleLeft } from "../src/session.ts";
+import { isRunning, kv, reloadHealthy, sessionPhase, sessionView, settleLeft } from "../src/session.ts";
 
 const st = (p: Partial<TgdStatus> & { info?: string | null; health?: string | null; running?: boolean }): TgdStatus => ({
   ok: true, tgd: "x", installed: true, other_versions: [], boot_start_installed: true, boot_trigger: true,
@@ -12,6 +12,18 @@ const st = (p: Partial<TgdStatus> & { info?: string | null; health?: string | nu
   last_boot: null, last_crash: null, stock_ui: "stopped", vendor_ro: true, ram: false, tree: null,
   ...p,
   session: { running: p.running ?? true, info: p.info ?? null, health: p.health ?? null },
+});
+
+test("link reload requires a new healthy UI, including after a crash and respawn", () => {
+  const before = "ui=10 started=10 healthy=0";
+  const healthy = st({ info: "ui=11 started=60 healthy=1" });
+  assert.equal(reloadHealthy(before, st({ info: "ui=10 started=45 healthy=1" })), false);
+  assert.equal(reloadHealthy(before, st({ info: "ui=11 healthy=0" })), false);
+  assert.equal(reloadHealthy(before, st({ info: "healthy=1" })), false);
+  assert.equal(reloadHealthy(before, null), false);
+  assert.equal(reloadHealthy("", healthy), false);
+  assert.equal(reloadHealthy(before, healthy), true);
+  assert.equal(reloadHealthy(before, st({ info: "ui=12 healthy=1", running: false })), false);
 });
 
 test("kv reads tgd's key=value lines", () => {
